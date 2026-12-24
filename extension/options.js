@@ -173,6 +173,7 @@
     } else {
       h.textContent = '可貼上貴校首頁網址（如 *.tyc.edu.tw 或 *.hc.edu.tw）、XOOPS 處室公告頁或 NSS 公告頁網址（含 /nss/）；非此兩系統亦可留空，不影響簽辦、存檔與歸檔。';
     }
+    if (typeof syncOdisButtonLabel === 'function') syncOdisButtonLabel();
   }
 
   // ---------- 畫面 ----------
@@ -732,19 +733,23 @@
   async function copyShareGuide() {
     const v = clean();
     const ver = (() => { try { return hasChrome ? 'v' + chrome.runtime.getManifest().version : ''; } catch (e) { return ''; } })();
-    const text = [
-      '公文自動填入小幫手安裝與設定步驟：',
-      '⚡ 讓桃園市公文系統一鍵簽辦、決行歸檔、免下載送校網發公告！',
-      '',
-      '1️⃣ 點這裡安裝擴充功能' + (ver ? `（目前 ${ver}）` : ''),
-      'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe',
-      '2️⃣ 點 Chrome 右上角「🧩 拼圖」圖示，把本外掛釘選到工具列',
-      '3️⃣ 點進外掛「⚙ 我的設定」→ 按「⬆ 匯入設定檔」選剛剛傳給您的 .json 檔，確認處室／職稱沒問題後按「💾 儲存並套用」就完成了！',
-      '🎬 5 步驟完整教學影片：https://youtu.be/HjLUcOu5ylQ',
-      '',
-      v.createUrl ? `（已預先幫大家填好校網：${shortSchoolUrl(v.createUrl)}）` : '（提醒：檔號與案次號請依自己負責的業務確認，遇到 306 未立案可直接在公文系統「檔號設定」點選後按「存進我的設定」）',
-      '使用上有卡關隨時跟我說～',
-    ].join('\n');
+    const hccg = globalThis.GW_HCCG;
+    const useHccgGuide = !!(hccg && hccg.buildShareGuide && !/\.tyc\.edu\.tw\b/i.test(v.createUrl || ''));
+    const text = useHccgGuide
+      ? hccg.buildShareGuide({ createUrl: v.createUrl ? shortSchoolUrl(v.createUrl) : '', version: ver })
+      : [
+          '公文自動填入小幫手安裝與設定步驟：',
+          '⚡ 讓桃園市公文系統一鍵簽辦、決行歸檔、免下載送校網發公告！',
+          '',
+          '1️⃣ 點這裡安裝擴充功能' + (ver ? `（目前 ${ver}）` : ''),
+          'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe',
+          '2️⃣ 點 Chrome 右上角「🧩 拼圖」圖示，把本外掛釘選到工具列',
+          '3️⃣ 點進外掛「⚙ 我的設定」→ 按「⬆ 匯入設定檔」選剛剛傳給您的 .json 檔，確認處室／職稱沒問題後按「💾 儲存並套用」就完成了！',
+          '🎬 5 步驟完整教學影片：https://youtu.be/HjLUcOu5ylQ',
+          '',
+          v.createUrl ? `（已預先幫大家填好校網：${shortSchoolUrl(v.createUrl)}）` : '（提醒：檔號與案次號請依自己負責的業務確認，遇到 306 未立案可直接在公文系統「檔號設定」點選後按「存進我的設定」）',
+          '使用上有卡關隨時跟我說～',
+        ].join('\n');
     try {
       await navigator.clipboard.writeText(text);
       setMsg('✓ 已複製「校內同事安裝步驟」！可直接貼到校內教師群或私訊同事。', 'ok');
@@ -1083,7 +1088,14 @@
       if (ph) applyFix({ field: 'unit', tpl: ph.tpl, unit: ph.unit, msg: `請將示範字「${ph.unit}」改成貴校實際會辦對象姓名，或取消勾選「要會辦」` });
     });
   }
-  let preferHccg = false;
+  var preferHccg = false;
+  function syncOdisButtonLabel() {
+    const goBtn = $('#go-odis-after-save');
+    const hccg = globalThis.GW_HCCG;
+    if (!goBtn || !hccg) return;
+    const useHccg = preferHccg || /\.hc\.edu\.tw\b/i.test((cfg && cfg.createUrl) || '');
+    goBtn.textContent = useHccg ? '🚀 前往新竹市公文系統開工' : '🚀 前往桃園市公文系統開工';
+  }
   if ($('#go-odis-after-save')) {
     $('#go-odis-after-save').addEventListener('click', () => {
       const hccg = globalThis.GW_HCCG;
@@ -1127,6 +1139,7 @@
           cfg.title = p.title || '';
           cfg.templates = (p.templates || []).map((t) => normTpl(t));
           preferHccg = true;
+          syncOdisButtonLabel();
           renderAll();
           touch();
           setMsg('已套用新竹市資訊組長 4 組固定擬辦（保留貴校校網網址與既有檔號）。請填好貴校 NSS 網址與檔號後，按「💾 儲存並套用」！', 'ok');
@@ -1134,6 +1147,7 @@
       });
       chiefBtn.parentElement.prepend(btn);
     }
+    syncOdisButtonLabel();
     const openOdisBtn = $('#open-odis');
     if (openOdisBtn && openOdisBtn.parentElement && !$('#open-hccg-odis')) {
       const hBtn = el('button', {

@@ -207,6 +207,22 @@ async function main() {
     assert.strictEqual(store1.signAutoSend, true, '紅旗列不可覆寫使用者原本的 signAutoSend 偏好');
   });
 
+  await test('新竹市版名稱、同事分享文案與 install-hccg.bat 均正確無桃園殘留', () => {
+    assert.ok(manifest.name.includes('新竹市公文系統'), `manifest.name 應含「新竹市公文系統」，實際：${manifest.name}`);
+    const guide = HCCG.buildShareGuide({ createUrl: 'https://www.demo.hc.edu.tw', version: 'v1.9.72' });
+    assert.ok(guide.includes('install-hccg.bat'), '分享文案應含 install-hccg.bat');
+    assert.ok(guide.includes('chrome://extensions'), '分享文案應含 chrome://extensions');
+    assert.ok(guide.includes('https://www.demo.hc.edu.tw'), '分享文案應帶入預填校網網址');
+    assert.ok(!guide.includes('mgngigfchifffeiajgekeeadcoglcfbe'), '新竹市分享文案不可含桃園商店 ID');
+    const batPath = path.join(ROOT, 'scripts', 'install-hccg.bat');
+    assert.ok(fs.existsSync(batPath), 'scripts/install-hccg.bat 應存在');
+    const bat = fs.readFileSync(batPath, 'utf8');
+    assert.ok(bat.includes('LOCALAPPDATA'), 'install-hccg.bat 應安裝至 LOCALAPPDATA');
+    assert.ok(bat.includes('Tls12'), 'install-hccg.bat 應啟用 TLS 1.2');
+    assert.ok(bat.includes('-UseBasicParsing'), 'install-hccg.bat 應使用 -UseBasicParsing');
+    assert.ok(bat.includes('Set-Clipboard'), 'install-hccg.bat 應自動複製路徑至剪貼簿');
+  });
+
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
 }

@@ -12,15 +12,38 @@
     { label: '來文知悉，轉知校內教師，公告校網', text: '擬：來文知悉，轉知校內教師，公告校網', level: '第二層決行' },
   ];
 
+  const REPO_URL = 'https://github.com/hhjht11005-ZJ/tw-school-gongwen-autofill/tree/feat/hsinchu-city';
+  const ZIP_URL = 'https://github.com/hhjht11005-ZJ/tw-school-gongwen-autofill/archive/refs/heads/feat/hsinchu-city.zip';
+  const INSTALL_BAT_URL = 'https://raw.githubusercontent.com/hhjht11005-ZJ/tw-school-gongwen-autofill/feat/hsinchu-city/scripts/install-hccg.bat';
+
   const config = {
     county: 'hccg',
     name: '新竹市',
     odisUrl: 'https://odis.hccg.gov.tw/',
     edmsOrigin: 'https://edms.hccg.gov.tw',
+    repoUrl: REPO_URL,
+    zipUrl: ZIP_URL,
+    installBatUrl: INSTALL_BAT_URL,
     // Level 2 安全預設：填入便簽後先停在「傳送」之前，由本人核對後再送出與簽章
     defaultAutoSend: false,
     isHccgHost(host) {
       return /(?:^|\.)(?:hccg\.gov\.tw|hc\.edu\.tw)$/i.test(String(host || ''));
+    },
+    buildShareGuide({ createUrl = '', version = '' } = {}) {
+      return [
+        '公文自動填入小幫手（新竹市版）安裝與設定步驟：',
+        '⚡ 支援新竹市公文系統一鍵預填簽辦、紅綠燈快篩與紅旗鎖定、決行批次歸檔、免下載送 NSS 校網！',
+        '',
+        '1️⃣ 雙擊剛剛傳給您的 install-hccg.bat' + (version ? `（目前 ${version}）` : ''),
+        '   （免安裝 Git，會自動下載到本機並複製擴充功能路徑；若 Windows 跳藍色提醒視窗，點「其他資訊 → 仍要執行」即可）',
+        `   若沒收到檔案，也可下載 ZIP：${ZIP_URL}`,
+        '2️⃣ 打開 Chrome 網址列輸入 chrome://extensions → 開啟右上角「開發人員模式」→ 點「載入未封裝項目」→ 直接按 Ctrl+V 貼上路徑選取 extension 資料夾，並點右上角「🧩 拼圖」釘選到工具列',
+        '3️⃣ 點進外掛「⚙ 我的設定」→ 按「⬆ 匯入設定檔」選剛剛傳給您的 .json 檔 → 點選自己職稱的一鍵範例（組長或六處室主任）並修改「我的檔號」為自己業務的分類號／案次號 → 按「💾 儲存並套用」即可開工！',
+        '',
+        '🔒 安全提醒：100% 本機運行、絕不碰自然人憑證 PIN 碼；新竹市版預設停在「傳送」前由本人確認送出，遇到經費／採購／人事／密件等紅旗公文會自動鎖定禁止自動傳送。',
+        createUrl ? `（已預先幫大家填好貴校校網：${createUrl}）` : '（提醒：檔號與案次號請依自己負責的業務確認，遇到 306 未立案可先核對貴校案名表）',
+        '日後更新只要雙擊桌面「Update-HCCG-Gongwen」捷徑，再到 chrome://extensions 點一下「🔄 重新載入」即可，設定不會遺失。',
+      ].join('\n');
     },
     preset: {
       office: '教務處',
