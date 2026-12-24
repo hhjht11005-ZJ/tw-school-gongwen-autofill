@@ -216,14 +216,35 @@ async function main() {
     assert.ok(!guide.includes('mgngigfchifffeiajgekeeadcoglcfbe'), '新竹市分享文案不可含桃園商店 ID');
     const batPath = path.join(ROOT, 'scripts', 'install-hccg.bat');
     assert.ok(fs.existsSync(batPath), 'scripts/install-hccg.bat 應存在');
-    const bat = fs.readFileSync(batPath, 'utf8');
+    const batRaw = fs.readFileSync(batPath);
+    assert.strictEqual(batRaw.slice(0, 11).toString('binary'), '@echo off\r\n', 'install-hccg.bat 應無 BOM 且以 CRLF 開頭');
+    const bat = batRaw.toString('utf8');
+    assert.ok(!/(?<!\r)\n/.test(bat), 'install-hccg.bat 不可含單獨 LF 換行');
+    assert.ok(!/chcp\s+65001/i.test(bat), 'install-hccg.bat 不可使用 chcp 65001');
+    const markerIdx = bat.indexOf('###POWERSHELL###');
+    assert.ok(markerIdx > 0, 'install-hccg.bat 應含 ###POWERSHELL### 分隔標記');
+    assert.ok(/^[\x00-\x7F]*$/.test(bat.slice(0, markerIdx)), 'install-hccg.bat 標頭區段必須為純 ASCII');
+    assert.ok(bat.includes('WriteAllText'), 'install-hccg.bat 應透過 WriteAllText 寫出 UTF-8 BOM ps1');
     assert.ok(bat.includes('LOCALAPPDATA'), 'install-hccg.bat 應安裝至 LOCALAPPDATA');
     assert.ok(bat.includes('Tls12'), 'install-hccg.bat 應啟用 TLS 1.2');
     assert.ok(bat.includes('-UseBasicParsing'), 'install-hccg.bat 應使用 -UseBasicParsing');
     assert.ok(bat.includes('Set-Clipboard'), 'install-hccg.bat 應自動複製路徑至剪貼簿');
+    assert.ok(bat.includes('clip.exe'), 'install-hccg.bat 應保留 clip.exe 剪貼簿備援');
+    assert.ok(bat.includes('Update-HCCG-Gongwen.lnk'), 'install-hccg.bat 應建立桌面更新捷徑');
     assert.ok(bat.includes('-Recurse -File'), 'install-hccg.bat 應逐檔複製避免 PowerShell 5.1 巢狀嵌套');
     assert.ok(!bat.includes("Copy-Item -Path (Join-Path $src '*')"), 'install-hccg.bat 不可使用會造成嵌套的資料夾 Copy-Item');
-    const ps1 = fs.readFileSync(path.join(ROOT, 'scripts', 'update-hccg.ps1'), 'utf8');
+
+    const updBatRaw = fs.readFileSync(path.join(ROOT, 'scripts', 'update-hccg.bat'));
+    assert.strictEqual(updBatRaw.slice(0, 11).toString('binary'), '@echo off\r\n', 'update-hccg.bat 應無 BOM 且以 CRLF 開頭');
+    const updBat = updBatRaw.toString('utf8');
+    assert.ok(!/(?<!\r)\n/.test(updBat), 'update-hccg.bat 不可含單獨 LF 換行');
+    assert.ok(/^[\x00-\x7F]*$/.test(updBat), 'update-hccg.bat 必須為 100% 純 ASCII');
+    assert.ok(!/chcp\s+65001/i.test(updBat), 'update-hccg.bat 不可使用 chcp 65001');
+
+    const ps1Raw = fs.readFileSync(path.join(ROOT, 'scripts', 'update-hccg.ps1'));
+    assert.strictEqual(ps1Raw.slice(0, 3).toString('hex'), 'efbbbf', 'update-hccg.ps1 應含 UTF-8 BOM');
+    const ps1 = ps1Raw.toString('utf8');
+    assert.ok(!/(?<!\r)\n/.test(ps1), 'update-hccg.ps1 不可含單獨 LF 換行');
     assert.ok(ps1.includes('-Recurse -File'), 'update-hccg.ps1 應逐檔複製避免 PowerShell 5.1 巢狀嵌套');
     assert.ok(!ps1.includes("Copy-Item -Path (Join-Path $src '*')"), 'update-hccg.ps1 不可使用會造成嵌套的資料夾 Copy-Item');
   });
