@@ -221,6 +221,11 @@ async function main() {
     assert.ok(bat.includes('Tls12'), 'install-hccg.bat 應啟用 TLS 1.2');
     assert.ok(bat.includes('-UseBasicParsing'), 'install-hccg.bat 應使用 -UseBasicParsing');
     assert.ok(bat.includes('Set-Clipboard'), 'install-hccg.bat 應自動複製路徑至剪貼簿');
+    assert.ok(bat.includes('-Recurse -File'), 'install-hccg.bat 應逐檔複製避免 PowerShell 5.1 巢狀嵌套');
+    assert.ok(!bat.includes("Copy-Item -Path (Join-Path $src '*')"), 'install-hccg.bat 不可使用會造成嵌套的資料夾 Copy-Item');
+    const ps1 = fs.readFileSync(path.join(ROOT, 'scripts', 'update-hccg.ps1'), 'utf8');
+    assert.ok(ps1.includes('-Recurse -File'), 'update-hccg.ps1 應逐檔複製避免 PowerShell 5.1 巢狀嵌套');
+    assert.ok(!ps1.includes("Copy-Item -Path (Join-Path $src '*')"), 'update-hccg.ps1 不可使用會造成嵌套的資料夾 Copy-Item');
   });
 
   await test('extension/ 內所有介面與說明檔（不含 vendor/）皆無「桃園」殘留', () => {
