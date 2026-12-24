@@ -167,11 +167,11 @@
         ? `已指定處室校網：${shortSchoolUrl(cur)}（處室編號 ${dept}，點下方「儲存並套用」生效，送校網將直接開啟此處室新增公告頁）`
         : `已指定校網：${shortSchoolUrl(cur)}（點下方「儲存並套用」生效，送校網時會依您的處室開啟新增公告頁）`;
     } else if (cur && !norm) {
-      h.textContent = '請輸入桃園市或新竹市學校的 *.tyc.edu.tw／*.hc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw、處室公告頁或 NSS 公告頁網址），或先留空。';
+      h.textContent = '請輸入新竹市學校的 *.hc.edu.tw 網址（例如 https://www.demo.hc.edu.tw/nss/s/main/p/index，亦相容 *.tyc.edu.tw），或先留空。';
     } else if (fallback) {
       h.textContent = `目前留空，按「📤 送校網」會使用${autoCreateUrl ? '上次自動記住的校網' : '本版預設校網'}：${shortSchoolUrl(fallback)}`;
     } else {
-      h.textContent = '可貼上貴校首頁網址（如 *.tyc.edu.tw 或 *.hc.edu.tw）、XOOPS 處室公告頁或 NSS 公告頁網址（含 /nss/）；非此兩系統亦可留空，不影響簽辦、存檔與歸檔。';
+      h.textContent = '可貼上新竹市學校 NSS 公告頁網址（例如 https://www.demo.hc.edu.tw/nss/s/main/p/index）；非 NSS 校網亦可留空，不影響簽辦、存檔與歸檔。';
     }
     if (typeof syncOdisButtonLabel === 'function') syncOdisButtonLabel();
   }
@@ -398,7 +398,7 @@
     cfg.emailGroups.forEach((g, i) => {
       const nameIn = el('input', { type: 'text', value: g.name || '', placeholder: '群組名稱（如：學年主任）', 'aria-label': `第 ${i + 1} 個轉寄群組名稱`, oninput: (e) => { g.name = e.target.value; touch(); } });
       const toIn = el('input', {
-        type: 'text', value: g.to || '', placeholder: 'a@school.tyc.edu.tw, b@school.tyc.edu.tw',
+        type: 'text', value: g.to || '', placeholder: 'a@tmail.hc.edu.tw, b@tmail.hc.edu.tw',
         'aria-label': `第 ${i + 1} 個轉寄群組信箱`,
         oninput: (e) => { g.to = e.target.value; e.target.classList.remove('bad'); touch(); },
         onblur: (e) => {
@@ -619,7 +619,7 @@
     document.querySelectorAll('.bad').forEach((e) => e.classList.remove('bad'));
     const bad = (sel, msg) => { const e = typeof sel === 'string' ? $(sel) : sel; if (e) { e.classList.add('bad'); e.focus(); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return msg; };
     if (!v.title) return bad('#title', '請填職稱（校網發布者會用它自動選你）');
-    if (v.createUrl && !normalizeCreateUrl(v.createUrl)) return bad('#create-url', '校網網址格式不對：請貼上桃園市（*.tyc.edu.tw）或新竹市（*.hc.edu.tw）學校網址或「新增公告」完整網址，或先留空');
+    if (v.createUrl && !normalizeCreateUrl(v.createUrl)) return bad('#create-url', '校網網址格式不對：請貼上新竹市（*.hc.edu.tw）學校 NSS 公告頁網址或「新增公告」完整網址，或先留空');
     const clsInputs = [...document.querySelectorAll('#cls-list .cls-row input:first-of-type')];
     if (!v.classes.length) return bad(clsInputs[0] || '#add-cls', '請至少填一個檔號');
     for (let i = 0; i < cfg.classes.length; i++) {
@@ -739,7 +739,7 @@
       ? hccg.buildShareGuide({ createUrl: v.createUrl ? shortSchoolUrl(v.createUrl) : '', version: ver })
       : [
           '公文自動填入小幫手安裝與設定步驟：',
-          '⚡ 讓桃園市公文系統一鍵簽辦、決行歸檔、免下載送校網發公告！',
+          '⚡ 讓新竹市公文系統一鍵簽辦、決行歸檔、免下載送校網發公告！',
           '',
           '1️⃣ 點這裡安裝擴充功能' + (ver ? `（目前 ${ver}）` : ''),
           'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe',
@@ -767,8 +767,8 @@
   // ---------- 聚光燈跟隨式導覽教學（參考課程計畫審查） ----------
   const TOUR_DONE_KEY = 'gwTourDone';
   const TOUR_STEPS = [
-    { sel: '#sec-me', block: 'center', title: '1. 填寫處室、職稱與貴校網址', desc: '先選自己的處室與職稱（校網公告會自動選你當發布者），也能勾選公文清單要顯示哪些按鈕。若貴校使用桃園市 XOOPS 校網，只要貼上學校首頁網址（如 https://www.ltes.tyc.edu.tw）就好！' },
-    { sel: '#sec-cls', block: 'center', title: '2. 設定我的檔號與案次號（01 或 1）', desc: '填入自己處室常用的檔號（分類號）、名稱與案次號（桃園各校可能是 01 或單數字 1，遇 306 未立案會自動互試）。也可在公文系統「檔號設定」直接點選「存進我的設定」；排第一個就是預設檔號。' },
+    { sel: '#sec-me', block: 'center', title: '1. 填寫處室、職稱與貴校網址', desc: '先選自己的處室與職稱（校網公告會自動選你當發布者），也能勾選公文清單要顯示哪些按鈕。若貴校使用新竹市 NSS 校網，只要貼上學校公告頁網址（如 https://www.demo.hc.edu.tw/nss/s/main/p/index）就好！' },
+    { sel: '#sec-cls', block: 'center', title: '2. 設定我的檔號與案次號（01 或 1）', desc: '填入自己處室常用的檔號（分類號）、名稱與案次號（新竹市各校可能是 01 或單數字 1，遇 306 未立案會自動互試）。也可在公文系統「檔號設定」直接點選「存進我的設定」；排第一個就是預設檔號。' },
     { sel: '#sec-tpl', block: 'start', title: '3. 客製我的擬辦範本與會辦對象', desc: '已內建常用範本可直接修改，公文清單與編輯頁會用純本機關鍵字幫你高亮推薦！有用到「出差研習」會辦時，記得把範例會辦對象改成貴校實際姓名。' },
     { sel: '#sec-io', block: 'center', title: '4. 組長／六處室主任一鍵範例與備份', desc: '已提供 5 位組長＋6 位處室主任一鍵範例，還能設定常用轉寄 Email 群組、匯出分享用設定檔（預設不含私人信箱名單）給同事匯入。' },
     { sel: '#savebar', block: 'end', title: '5. 按下「儲存並套用」就開工囉！', desc: '全部確認後按綠色「💾 儲存並套用」！之後隨時可點右上角「❓ 幫助」做一鍵環境檢查，或點「💬 使用回饋」到阿凱老師許願池回報與許願。' },
@@ -1088,19 +1088,18 @@
       if (ph) applyFix({ field: 'unit', tpl: ph.tpl, unit: ph.unit, msg: `請將示範字「${ph.unit}」改成貴校實際會辦對象姓名，或取消勾選「要會辦」` });
     });
   }
-  var preferHccg = false;
+  var preferHccg = true;
   function syncOdisButtonLabel() {
     const goBtn = $('#go-odis-after-save');
     const hccg = globalThis.GW_HCCG;
     if (!goBtn || !hccg) return;
-    const useHccg = preferHccg || /\.hc\.edu\.tw\b/i.test((cfg && cfg.createUrl) || '');
-    goBtn.textContent = useHccg ? '🚀 前往新竹市公文系統開工' : '🚀 前往桃園市公文系統開工';
+    const isTyc = /\.tyc\.edu\.tw\b/i.test((cfg && cfg.createUrl) || '');
+    goBtn.textContent = isTyc ? '🚀 前往公文系統開工' : '🚀 前往新竹市公文系統開工';
   }
   if ($('#go-odis-after-save')) {
     $('#go-odis-after-save').addEventListener('click', () => {
-      const hccg = globalThis.GW_HCCG;
-      const useHccg = !!(hccg && (preferHccg || /\.hc\.edu\.tw\b/i.test((cfg && cfg.createUrl) || '')));
-      const url = useHccg ? hccg.odisUrl : 'https://odis.tycg.gov.tw/';
+      const isTyc = /\.tyc\.edu\.tw\b/i.test((cfg && cfg.createUrl) || '');
+      const url = isTyc ? 'https://odis.tycg.gov.tw/' : ((globalThis.GW_HCCG && globalThis.GW_HCCG.odisUrl) || 'https://odis.hccg.gov.tw/');
       if (hasChrome && chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url });
       else window.open(url, '_blank', 'noopener');
     });
@@ -1148,20 +1147,6 @@
       chiefBtn.parentElement.prepend(btn);
     }
     syncOdisButtonLabel();
-    const openOdisBtn = $('#open-odis');
-    if (openOdisBtn && openOdisBtn.parentElement && !$('#open-hccg-odis')) {
-      const hBtn = el('button', {
-        type: 'button',
-        class: 'btn sm',
-        id: 'open-hccg-odis',
-        text: '📂 開啟新竹市公文系統查檔號',
-        onclick: () => {
-          if (hasChrome && chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url: hccg.odisUrl });
-          else window.open(hccg.odisUrl, '_blank', 'noopener');
-        },
-      });
-      openOdisBtn.insertAdjacentElement('afterend', hBtn);
-    }
   }
 
   // ---------- 事件 ----------
@@ -1188,13 +1173,13 @@
       if (raw && !normalizeCreateUrl(raw)) {
         $('#create-url').classList.add('bad');
         $('#create-url').focus();
-        setMsg('⚠ 校網網址格式不對：請貼上桃園市（*.tyc.edu.tw）或新竹市（*.hc.edu.tw）學校網址', 'err');
+        setMsg('⚠ 校網網址格式不對：請貼上新竹市（*.hc.edu.tw）學校網址', 'err');
         return;
       }
       if (!raw && !autoCreateUrl && !ED.defaultCreateUrl) {
         $('#create-url').classList.add('bad');
         $('#create-url').focus();
-        setMsg('⚠ 請先在上方輸入貴校首頁網址（例如 https://www.smes.tyc.edu.tw），再按前往。', 'err');
+        setMsg('⚠ 請先在上方輸入貴校校網網址（例如 https://www.demo.hc.edu.tw/nss/s/main/p/index），再按前往。', 'err');
         return;
       }
       const btn = $('#test-create-url');
@@ -1218,7 +1203,7 @@
   }
   if ($('#open-odis')) {
     $('#open-odis').addEventListener('click', () => {
-      const url = 'https://odis.tycg.gov.tw/';
+      const url = 'https://odis.hccg.gov.tw/';
       if (hasChrome && chrome.tabs && chrome.tabs.create) {
         chrome.tabs.create({ url });
       } else {

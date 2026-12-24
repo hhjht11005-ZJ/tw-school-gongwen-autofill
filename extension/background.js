@@ -116,7 +116,7 @@ function findOfficeDeptIdFromHtml(html, officeName) {
   }
   return best.d;
 }
-// 從桃園市 XOOPS 校網 HTML 自動找出「新增公告」必備的 department_id 與 page_id（依指定處室編號或使用者處室優先對應）
+// 從 XOOPS 校網 HTML 自動找出「新增公告」必備的 department_id 與 page_id（依指定處室編號或使用者處室優先對應）
 function extractNewsCreateUrlFromHtml(html, baseUrl, officeName, preferredDeptId) {
   try {
     const p = new URL(baseUrl);
@@ -340,7 +340,7 @@ async function handleHandoff(msg) {
     if (!targetUrl) {
       await chrome.storage.local.set({ needCreateUrlHint: Date.now() }).catch(() => {});
       chrome.runtime.openOptionsPage();
-      throw new Error('尚未設定貴校校網網址：已開啟「⚙ 我的設定」並定位到校網網址欄位，請貼上貴校首頁網址（如 https://www.smes.tyc.edu.tw）並存檔後再試');
+      throw new Error('尚未設定貴校校網網址：已開啟「⚙ 我的設定」並定位到校網網址欄位，請貼上貴校 NSS 公告頁網址（如 https://www.demo.hc.edu.tw/nss/s/main/p/index）並存檔後再試');
     }
     targetUrl = await ensureFullNewsCreateUrl(targetUrl, cfg.gwConfig && cfg.gwConfig.office);
   }
@@ -443,7 +443,7 @@ async function closeEditor(sender) {
 }
 
 // ---------- 我的設定：第一次安裝自動打開；按「立即套用更新」重啟後自動開啟公文系統分頁 ----------
-const ODIS_URL = 'https://odis.tycg.gov.tw/';
+const ODIS_URL = 'https://odis.hccg.gov.tw/';
 async function handleInstalled(d) {
   if (d && d.reason === 'install' && EDITION.openOptionsOnInstall) {
     chrome.runtime.openOptionsPage();
@@ -458,7 +458,7 @@ async function handleInstalled(d) {
       const ver = chrome.runtime.getManifest().version;
       await chrome.storage.local.set({ justUpdatedBannerVer: { ver, ts: Date.now() } }).catch(() => {});
       const schoolUrl = String((r && r.gwConfig && r.gwConfig.createUrl) || '');
-      const targetOdis = /\.hc\.edu\.tw\b/i.test(schoolUrl) ? 'https://odis.hccg.gov.tw/' : ODIS_URL;
+      const targetOdis = /\.tyc\.edu\.tw\b/i.test(schoolUrl) ? 'https://odis.tycg.gov.tw/' : ODIS_URL;
       await chrome.tabs.create({ url: targetOdis }).catch(() => {});
     }
   }
@@ -507,7 +507,7 @@ async function openSchoolCreate(msg) {
   const office = (msg && msg.office) || '';
   const cfg = await chrome.storage.local.get(['createUrl', 'gwConfig']);
   let url = normalizeCreateUrl(raw) || resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
-  if (!url) return { ok: false, error: '請先在上方輸入貴校首頁網址（例如 https://www.smes.tyc.edu.tw）' };
+  if (!url) return { ok: false, error: '請先在上方輸入貴校校網網址（例如 https://www.demo.hc.edu.tw/nss/s/main/p/index）' };
   url = await ensureFullNewsCreateUrl(url, office || (cfg.gwConfig && cfg.gwConfig.office));
   await chrome.tabs.create({ url });
   return { ok: true, url };

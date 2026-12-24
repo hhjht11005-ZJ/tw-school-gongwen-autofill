@@ -223,6 +223,23 @@ async function main() {
     assert.ok(bat.includes('Set-Clipboard'), 'install-hccg.bat 應自動複製路徑至剪貼簿');
   });
 
+  await test('extension/ 內所有介面與說明檔（不含 vendor/）皆無「桃園」殘留', () => {
+    const hits = [];
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.name === 'vendor') continue;
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(full);
+        else if (/\.(js|html|json)$/i.test(ent.name)) {
+          const text = fs.readFileSync(full, 'utf8');
+          if (text.includes('桃園')) hits.push(path.relative(ROOT, full));
+        }
+      }
+    };
+    walk(path.join(ROOT, 'extension'));
+    assert.deepStrictEqual(hits, [], `仍含「桃園」的檔案：${hits.join(', ')}`);
+  });
+
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
 }

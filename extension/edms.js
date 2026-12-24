@@ -507,7 +507,7 @@
       <div class="email-b">
         <div style="font-size:12.5px;color:#0f766e;margin-bottom:6px;">${draft.speedPrefix ? '<b>' + esc(draft.speedPrefix) + '</b> ' : ''}已從目前編輯畫面整理好主旨與說明（若需夾帶完整附件 PDF，也可回公文清單點「✉ 轉寄」）。</div>
         ${draft.skipped && draft.skipped.length ? `<div style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:4px 8px;margin-bottom:8px;">已略過干擾檔：${esc(draft.skipped.join('、'))}</div>` : ''}
-        <label><b>收件人（選填，可點群組帶入）</b><input type="text" class="em-to" placeholder="例：a@school.tyc.edu.tw, b@school.tyc.edu.tw"></label>
+        <label><b>收件人（選填，可點群組帶入）</b><input type="text" class="em-to" placeholder="例：a@tmail.hc.edu.tw, b@tmail.hc.edu.tw"></label>
         ${groups.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 8px;">${groups.map((g, gi) => `<button type="button" class="em-btn em-grp" data-gi="${gi}" style="border-color:#0f766e;color:#0f766e;background:#f0fdfa;padding:2px 9px;border-radius:999px;font-size:12px;">＋ ${esc(g.name)}</button>`).join('')}</div>` : ''}
         <label><b>信件主旨</b><input type="text" class="em-subj" value="${esc(draft.subject)}"></label>
         <b>信件內文預覽</b>
@@ -679,7 +679,7 @@
     if (!redNow) { try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ } }
     run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
   });
-  // 「自動傳送」依縣市預設（新竹市預設不勾，桃園預設打勾），紅旗公文一律鎖定不勾
+  // 「自動傳送」依縣市預設（新竹市預設不勾，他縣市預設打勾），紅旗公文一律鎖定不勾
   try {
     chrome.storage.local.get('signAutoSend').then((r) => {
       const hccg = globalThis.GW_HCCG || null;

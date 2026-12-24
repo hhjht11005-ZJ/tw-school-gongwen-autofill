@@ -166,7 +166,7 @@
         <small>或點這裡選檔（可一次多選）<br>公文本文：檔名結尾 _print.pdf｜附件：_ATTACH1、_ATTACH2…</small>
         <input type="file" id="file" multiple hidden>
       </div>
-      <div class="pro-tip">💡 <b>更快的做法：</b>在桃園市公文系統點每列文號底下的「<b>📤 送校網</b>」，不用手動下載 PDF，本文與附件會整包自動帶到這裡！</div>
+      <div class="pro-tip">💡 <b>更快的做法：</b>在新竹市公文系統點每列文號底下的「<b>📤 送校網</b>」，不用手動下載 PDF，本文與附件會整包自動帶到這裡！</div>
       <div class="status" id="status"></div>
       <div class="result" id="result">
         <div class="meta" id="meta"></div>

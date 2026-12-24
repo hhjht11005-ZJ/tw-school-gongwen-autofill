@@ -1,5 +1,5 @@
 /*
- * 版本設定（桃園各校通用版）——商店正式上架正本，預設完全乾淨、不含特定學校網址與真實人名。
+ * 版本設定（新竹市各校通用版）——預設完全乾淨、不含特定學校網址與真實人名。
  * 新安裝會自動打開「我的設定」與導覽教學；已存過設定的電腦會原封不動沿用自己的 chrome.storage.local 設定。
  * 內建去識別化的 chiefPreset，可在設定頁一鍵套用「資訊組長範例」快速切換。
  */
@@ -22,7 +22,7 @@
   ];
   root.GW_EDITION = {
     id: 'general',
-    label: '桃園各校通用版',
+    label: '新竹市各校通用版',
     convertHost: 'tw.edu.smes.gw_convert', // Word／Excel 轉 PDF 本機元件名稱（未安裝時自動降級提示）
     defaultCreateUrl: '', // 通用公版不預設特定學校，由各校貼上自家首頁網址或自動記憶
     openOptionsOnInstall: true, // 第一次安裝自動打開「我的設定」與導覽教學
