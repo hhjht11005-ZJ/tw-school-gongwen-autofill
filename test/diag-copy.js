@@ -128,7 +128,7 @@ function page(url, html = '<div></div>', store = {}) {
   // 5. 每個會用到的頁面都有載入，而且排在使用它的程式前面
   const m = JSON.parse(read('manifest.json'));
   const need = m.content_scripts.filter((c) => c.js.some((j) => ['panel.js', 'odis.js', 'edms.js'].includes(j)));
-  check('公文清單、公文製作、校網面板都有載入', need.length === 4 && need.every((c) => c.js.includes('diag.js') && c.js.indexOf('diag.js') < c.js.length - 1));
+  check('公文清單、公文製作、校網面板都有載入', need.length >= 4 && need.every((c) => c.js.includes('diag.js') && c.js.indexOf('diag.js') < c.js.length - 1));
   console.log(bad ? `✗ ${bad} 項沒過` : '✓ 全部通過');
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

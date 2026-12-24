@@ -1,0 +1,214 @@
+// 新竹市版適配測試：設定預設、紅綠燈快篩、紅旗鎖定、ODIS/EDMS/NSS 網域整合（全虛構假資料）
+// 用法：node test/hsinchu-triage.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require(process.cwd() + '/node_modules/jsdom');
+
+const ROOT = path.resolve(__dirname, '..');
+const readExt = (f) => fs.readFileSync(path.join(ROOT, 'extension', f), 'utf8');
+const HCCG = require(path.join(ROOT, 'extension', 'hccg-config.js'));
+const TRIAGE = require(path.join(ROOT, 'extension', 'hccg-triage.js'));
+const manifest = JSON.parse(readExt('manifest.json'));
+const bgSrc = readExt('background.js');
+const optSrc = readExt('options.js');
+
+const results = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function test(name, fn) {
+  try {
+    await fn();
+    results.push(`通過：${name}`);
+  } catch (e) {
+    results.push(`失敗：${name}（${(e && e.message) || e}）`);
+  }
+}
+
+async function main() {
+  const tpls = HCCG.preset.templates;
+
+  await test('新竹市設定預設值正確且 Level 2 預設不自動傳送', () => {
+    assert.strictEqual(HCCG.county, 'hccg');
+    assert.strictEqual(HCCG.odisUrl, 'https://odis.hccg.gov.tw/');
+    assert.strictEqual(HCCG.edmsOrigin, 'https://edms.hccg.gov.tw');
+    assert.strictEqual(HCCG.defaultAutoSend, false);
+    assert.strictEqual(HCCG.preset.office, '教務處');
+    assert.strictEqual(HCCG.preset.title, '資訊組長');
+    assert.deepStrictEqual(tpls.map((t) => t.text), [
+      '擬：來文知悉，文存備查',
+      '擬：來文知悉，推廣參與',
+      '擬：來文知悉，公告校網，鼓勵參與',
+      '擬：來文知悉，轉知校內教師，公告校網',
+    ]);
+    assert.strictEqual(HCCG.isHccgHost('odis.hccg.gov.tw'), true);
+    assert.strictEqual(HCCG.isHccgHost('www.demo.hc.edu.tw'), true);
+    assert.strictEqual(HCCG.isHccgHost('odis.tycg.gov.tw'), false);
+    assert.strictEqual(HCCG.isHccgHost('evil-hc.edu.tw'), false);
+  });
+
+  await test('綠燈規則能正確對應 4 組固定擬辦', () => {
+    const cases = [
+      ['檢送本市網路系統停機維護通知，請查照', '來文知悉，文存備查'],
+      ['轉知反毒與防災宣導海報，歡迎推廣', '來文知悉，推廣參與'],
+      ['轉知本市學生創客競賽報名簡章，請協助公告', '來文知悉，公告校網，鼓勵參與'],
+      ['辦理教師AI增能研習工作坊，請轉知報名', '來文知悉，轉知校內教師，公告校網'],
+    ];
+    for (const [subj, want] of cases) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'green', `${subj} 應為綠燈，實際 ${r.level}`);
+      assert.strictEqual(r.blockAutoSend, false);
+      assert.ok(r.rec && r.rec.label === want, `${subj} 應推薦「${want}」，實際 ${r.rec && r.rec.label}`);
+    }
+  });
+
+  await test('紅旗詞優先於綠燈詞，強制標紅並鎖定自動傳送', () => {
+    const redCases = [
+      '轉知教師研習暨補助經費核銷事宜',
+      '辦理本年度資安稽核與弱點掃描作業',
+      '檢送智慧教室設備採購招標文件',
+      '轉知學生比賽並請限期填報名冊',
+      '【最速件】轉知校園活動公告',
+      '密件：請查照本案公文',
+    ];
+    for (const subj of redCases) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'red', `${subj} 應為紅燈，實際 ${r.level}`);
+      assert.strictEqual(r.blockAutoSend, true, `${subj} 應鎖定自動傳送`);
+      assert.strictEqual(r.rec, null);
+    }
+  });
+
+  await test('非紅非綠的一般公文判為黃燈', () => {
+    const r = TRIAGE.evaluate({ subject: '函復貴校洽詢事項如說明', templates: tpls });
+    assert.strictEqual(r.level, 'yellow');
+    assert.strictEqual(r.blockAutoSend, false);
+    assert.strictEqual(r.rec, null);
+  });
+
+  await test('manifest 已掛載新竹市 ODIS / EDMS / NSS 且權限數維持 4 項', () => {
+    assert.deepStrictEqual(manifest.permissions, ['storage', 'downloads', 'debugger', 'nativeMessaging']);
+    for (const h of ['https://*.hc.edu.tw/*', 'https://odis.hccg.gov.tw/*', 'https://edms.hccg.gov.tw/*']) {
+      assert.ok(manifest.host_permissions.includes(h), `缺少 host_permissions: ${h}`);
+    }
+    const odisCs = manifest.content_scripts.find((c) => (c.matches || []).includes('https://odis.hccg.gov.tw/USER/*'));
+    assert.ok(odisCs && odisCs.js.includes('hccg-config.js') && odisCs.js.includes('hccg-triage.js'));
+    assert.ok(odisCs.matches.every((m) => m.includes('hccg.gov.tw')));
+    const edmsCs = manifest.content_scripts.find((c) => !c.world && (c.matches || []).includes('https://edms.hccg.gov.tw/DocEditorHome*'));
+    assert.ok(edmsCs && edmsCs.js.includes('hccg-config.js') && edmsCs.js.includes('hccg-triage.js'));
+    const edmsMainCs = manifest.content_scripts.find((c) => c.world === 'MAIN' && (c.matches || []).includes('https://edms.hccg.gov.tw/DocEditorHome*'));
+    assert.ok(edmsMainCs && edmsMainCs.js.includes('edms-main.js'));
+    const nssIso = manifest.content_scripts.find((c) => !c.world && (c.matches || []).includes('https://*.hc.edu.tw/nss/*'));
+    const nssMain = manifest.content_scripts.find((c) => c.world === 'MAIN' && (c.matches || []).includes('https://*.hc.edu.tw/nss/*'));
+    assert.ok(nssIso && nssIso.js.includes('nss.js') && nssIso.js.includes('panel.js'));
+    assert.ok(nssMain && nssMain.js.includes('nss.js') && nssMain.js.includes('bridge-main.js'));
+  });
+
+  await test('background.js 與 options.js 放行新竹市 NSS 校網與 EDMS 視窗', () => {
+    const nssUrl = 'https://www.demo.hc.edu.tw/nss/s/main/p/index';
+    const fnCode = bgSrc.match(/function normalizeCreateUrl[\s\S]*?function resolveCreateUrl[\s\S]*?\n\}/)[0];
+    const evalBg = new Function(fnCode + '\nreturn { normalizeCreateUrl, hasFullNewsParams };')();
+    assert.strictEqual(evalBg.normalizeCreateUrl(nssUrl), nssUrl);
+    assert.strictEqual(evalBg.hasFullNewsParams(nssUrl), true);
+    assert.strictEqual(evalBg.normalizeCreateUrl('https://www.demo.evil.edu.tw/nss/s/main/p/index'), '');
+    assert.ok(/edms\\\.\(\?:tycg\|hccg\)\\\.gov\\\.tw/.test(bgSrc), 'background.js 應同時允許 tycg 與 hccg EDMS');
+    assert.ok(/\\\.\(\?:tyc\|hc\)\\\.edu\\\.tw\$/.test(optSrc), 'options.js 應同時允許 tyc 與 hc 校網');
+  });
+
+  await test('odis.hccg.gov.tw 模擬清單：紅綠燈標籤渲染、預設不勾自動傳送、紅旗強制鎖定', async () => {
+    const html = `
+      <table><tr>
+        <td id="UltraWebTab1td0" class="UltraWebTab1_20">主辦公文(3)</td>
+        <td id="UltraWebTab1td1" class="UltraWebTab1_0">受會公文(0)</td>
+        <td id="UltraWebTab1td2" class="UltraWebTab1_0">決行公文(0)</td>
+        <td id="UltraWebTab1td3" class="UltraWebTab1_0">會核公文(0)</td>
+      </tr></table>
+      <input type="submit" value="查  詢">
+      <table id="UltraWebTab1__ctl0_FKI_GRID1">
+        <tr><th></th><th>公文文號</th><th>來文機關</th><th>主旨</th><th>收創日期</th><th>限辦日期</th><th>處理狀態</th></tr>
+        <tr id="row-green">
+          <td><input type="image" id="UltraWebTab1__ctl0_FKI_GRID1_ctl03_ibtnSIGN" onclick="javascript:EDMS_Open_File('g')"></td>
+          <td><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl03_FKI_GDOC_SHOW1" onclick="javascript:js_clsGDOC.EDOCWinOpen('1159900001','999999999U');">1159900001</a><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl03_hlGDOC_PK"></a></td>
+          <td>範例教育局</td>
+          <td>辦理教師AI增能研習工作坊，請轉知報名</td>
+          <td>115/12/20</td><td>115/12/31</td><td>待辦</td>
+        </tr>
+        <tr id="row-red">
+          <td><input type="image" id="UltraWebTab1__ctl0_FKI_GRID1_ctl04_ibtnSIGN" onclick="javascript:EDMS_Open_File('r')"></td>
+          <td><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl04_FKI_GDOC_SHOW1" onclick="javascript:js_clsGDOC.EDOCWinOpen('1159900002','999999999U');">1159900002</a><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl04_hlGDOC_PK"></a></td>
+          <td>範例教育局</td>
+          <td>轉知資訊設備採購招標與補助經費核銷</td>
+          <td>115/12/20</td><td>115/12/25</td><td>待辦</td>
+        </tr>
+        <tr id="row-yellow">
+          <td><input type="image" id="UltraWebTab1__ctl0_FKI_GRID1_ctl05_ibtnSIGN" onclick="javascript:EDMS_Open_File('y')"></td>
+          <td><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl05_FKI_GDOC_SHOW1" onclick="javascript:js_clsGDOC.EDOCWinOpen('1159900003','999999999U');">1159900003</a><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl05_hlGDOC_PK"></a></td>
+          <td>範例學校</td>
+          <td>函復貴校洽詢事項如說明</td>
+          <td>115/12/20</td><td>115/12/31</td><td>待辦</td>
+        </tr>
+      </table>`;
+
+    // 情境 A：全新使用者尚未存過 signAutoSend → 新竹市預設不勾
+    const dom1 = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://odis.hccg.gov.tw/USER/USER_LIST_WORK.aspx' });
+    const W1 = dom1.window;
+    Object.defineProperty(W1.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+    const store1 = {};
+    W1.chrome = {
+      storage: {
+        local: {
+          get: (k, cb) => {
+            const o = {};
+            for (const x of [].concat(k)) if (x in store1) o[x] = store1[x];
+            if (cb) cb(o);
+            return Promise.resolve(o);
+          },
+          set: (v) => { Object.assign(store1, v); return Promise.resolve(); },
+          remove: () => Promise.resolve(),
+        },
+        onChanged: { addListener() {} },
+      },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.72' }) },
+    };
+    W1.eval(readExt('edition.js'));
+    W1.eval(readExt('hccg-config.js'));
+    W1.eval(readExt('hccg-triage.js'));
+    W1.eval(readExt('sign-templates.js'));
+    W1.GW_APPLY_CONFIG({ ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] });
+    W1.eval(readExt('odis.js'));
+    await sleep(150);
+
+    const d1 = W1.document;
+    assert.ok(d1.querySelector('#row-green .gw-triage-pill.green'), '綠燈列應渲染 .gw-triage-pill.green');
+    assert.ok(d1.querySelector('#row-red .gw-triage-pill.red'), '紅旗列應渲染 .gw-triage-pill.red');
+    assert.ok(d1.querySelector('#row-yellow .gw-triage-pill.yellow'), '一般列應渲染 .gw-triage-pill.yellow');
+    assert.strictEqual(d1.querySelector('#row-green .gw-triage-pill').textContent.includes('來文知悉'), true);
+
+    d1.querySelector('#row-green .gw-btn.sign').click();
+    await sleep(50);
+    const greenCb = d1.querySelector('.gw-signmenu input[name="gw-auto"]');
+    assert.ok(greenCb, '綠燈簽辦選單應有自動傳送勾選框');
+    assert.strictEqual(greenCb.checked, false, '新竹市預設應為不勾選自動傳送（Level 2）');
+    assert.strictEqual(greenCb.disabled, false);
+
+    // 情境 B：即使先前存過 signAutoSend: true，紅旗列仍必須強制鎖定並輸出 autoSend: false
+    store1.signAutoSend = true;
+    d1.querySelector('#row-red .gw-btn.sign').click();
+    await sleep(50);
+    const redMenu = d1.querySelector('.gw-signmenu');
+    assert.ok(redMenu.querySelector('.gw-red-warn'), '紅旗選單應顯示紅色警示框');
+    const redCb = redMenu.querySelector('input[name="gw-auto"]');
+    assert.strictEqual(redCb.checked, false, '紅旗列自動傳送必須為 false');
+    assert.strictEqual(redCb.disabled, true, '紅旗列自動傳送必須停用');
+    redMenu.querySelector('.gw-sm-tpl[data-i="0"]').click();
+    await sleep(50);
+    assert.ok(store1.pendingSign, '應寫入 pendingSign');
+    assert.strictEqual(store1.pendingSign.docNo, '1159900002');
+    assert.strictEqual(store1.pendingSign.autoSend, false, '紅旗列寫入的 autoSend 必須強制為 false');
+    assert.strictEqual(store1.signAutoSend, true, '紅旗列不可覆寫使用者原本的 signAutoSend 偏好');
+  });
+
+  console.log(results.join('\n'));
+  process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
+}
+
+main();

@@ -1,0 +1,51 @@
+---
+name: hccg-gongwen
+description: >-
+  Maintains and extends the Hsinchu City (新竹市) adaptation of the
+  tw-school-gongwen-autofill Chrome extension. Use this skill when modifying
+  Hsinchu City ODIS/EDMS/NSS adapters, low-risk triage or red-flag rules,
+  info-chief preset templates, or verifying county isolation and tests in this fork.
+---
+
+# Hsinchu City Gongwen Autofill (`hccg`)
+
+## Target Systems & Verified Domains
+
+- **Document list (ODIS)**: `https://odis.hccg.gov.tw/USER/*` and `https://odis.hccg.gov.tw/LIB/*`
+  - Main list: `/USER/USER_LIST_WORK.aspx` (`UltraWebTab1`, `FKI_GRID1`, `hlGDOC_PK`, `EDOCWinOpen`, `EDMS_Open_File`)
+  - Sibling tabs: `_Support.aspx`, `_Commit.aspx`, `_Flow.aspx`
+- **Document editor (EDMS)**: `https://edms.hccg.gov.tw/DocEditorHome*`
+  - Uses `ctl00_MainContent_RadToolBar_Editor`, `.contentFormat`, `.RadMenu[id]`
+- **School website (NSS / New SiteServer)**: `https://*.hc.edu.tw/nss/*`
+  - Uses shared `extension/nss.js` + `extension/panel.js` + `extension/bridge-main.js`
+
+## Repository & County Isolation Rules
+
+- Register Hsinchu City in `tools/counties.json` under `hccg` (`filePrefix: "hccg-"`, `hosts: ["hc.edu.tw", "hccg.gov.tw"]`).
+- Place Hsinchu-specific extension code in `extension/hccg-*.js`:
+  - `extension/hccg-config.js`: domains, `defaultAutoSend: false`, 4 fixed routine templates.
+  - `extension/hccg-triage.js`: pure local red/yellow/green triage engine and row badge UI.
+- Place Hsinchu tests in `test/hsinchu-*.js` and docs in `docs/HSINCHU-*.md`.
+- Keep Hsinchu `content_scripts` in separate manifest blocks with only `hc.edu.tw` / `hccg.gov.tw` matches so `tools/county_pack.py check` continues to strip them cleanly for the Taoyuan baseline build.
+- Do **not** add unregistered `new Error(...)` strings in `odis.js`, `edms-main.js`, or `nss.js` without adding a matching error code in `extension/diag.js` (`test/diag-copy.js` checks every error string).
+
+## Non-Negotiable Safety & Privacy Invariants
+
+1. **Pure local execution**: Never send document content, subjects, PDFs, or settings to external servers or AI APIs.
+2. **Never touch credentials**: Never read, store, or autofill 自然人憑證 PIN codes or system passwords.
+3. **Red-flag lock & safe defaults**:
+   - `defaultAutoSend` stays `false` for Hsinchu City (Level 2 prefill-then-review).
+   - Red-flag documents (`finance`, `infosec`, `hr_legal`, `report`, `urgent_secret`) MUST override green rules and lock `autoSend = false` without overwriting `signAutoSend`.
+   - School news autofill never auto-clicks publish/save; batch archive modal opens with all items unchecked.
+4. **Zero real data in git**: Never commit real document numbers, school-specific private URLs, real names, emails, or screenshots. Use fake doc numbers (e.g. `1159900001`) and placeholder names (`王小明`).
+5. **Minimal permissions**: Keep `manifest.json` `permissions` strictly at `["storage", "downloads", "debugger", "nativeMessaging"]`.
+
+## Verification Procedure
+
+Run the full automated suite (includes `test/hsinchu-triage.js` and `tools/county_pack.py check`):
+
+```bash
+python3 test/run-all.py
+```
+
+All checks must pass before committing or pushing to `feat/hsinchu-city`.

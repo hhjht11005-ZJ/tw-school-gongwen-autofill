@@ -414,10 +414,19 @@
     fabBadge.textContent = '快速';
     fabBadge.classList.remove('warn');
     const subj = readSubjectHint();
-    const rec = globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, subj) : null;
+    const triage = globalThis.GW_HCCG_TRIAGE ? globalThis.GW_HCCG_TRIAGE.evaluateText(subj, T) : null;
+    const isRed = !!(triage && triage.blockAutoSend);
+    const rec = (triage && triage.level === 'green' && triage.rec) || (globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, subj) : null);
+    if (triage) {
+      if (isRed) { $('.auto').checked = false; $('.auto').disabled = true; }
+      else { $('.auto').disabled = false; }
+    }
+    const redHtml = isRed
+      ? `<div style="font-weight:700;font-size:12.5px;line-height:1.45;color:#991b1b;background:#fee2e2;border:1px solid #f87171;border-radius:6px;padding:5px 8px;margin:0 0 6px;">🛑 紅旗公文（${esc(triage.reasons.join('、'))}）：已鎖定不自動傳送，請詳閱後手動送出。</div>`
+      : '';
     const coTag = (t) => (globalThis.GW_CO_SUMMARY ? globalThis.GW_CO_SUMMARY(t) : (t.coUnit ? '＋會辦' + (t.coUnitParent || t.coUnit) : ''));
     $('.cls').innerHTML = C.map((c, i) => `<label><input type="radio" name="cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('');
-    $('.list').innerHTML = (rec ? `<div class="rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : '') +
+    $('.list').innerHTML = redHtml + (rec ? `<div class="rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : '') +
       T.map((t, i) => `<button class="tpl${rec && rec.index === i ? ' rec' : ''}" type="button" data-i="${i}">${rec && rec.index === i ? '<span class="rec-pill">推薦</span>' : ''}${esc(t.label)}<small>內容：${esc(t.text.split('\n').join(' '))}｜${esc(t.level)}${esc(coTag(t))}</small></button>`).join('') +
       '<button class="tpl gw-email-here" type="button"><small>✉ 轉寄此件 Email（純本機・Alt+Shift+E）</small></button>' +
       '<button class="tpl gw-setup" type="button"><small>⚙ 修改我的範本與檔號</small></button>';
@@ -665,12 +674,24 @@
       say(`⚠ ${fix.msg}（已開啟「⚙ 我的設定」並框出那一格）`, true, 0);
       return;
     }
-    const autoSend = $('.auto').checked;
-    try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ }
+    const redNow = !!(globalThis.GW_HCCG_TRIAGE && globalThis.GW_HCCG_TRIAGE.evaluateText(readSubjectHint(), T).blockAutoSend);
+    const autoSend = redNow ? false : $('.auto').checked;
+    if (!redNow) { try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ } }
     run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
   });
-  // 「自動傳送」預設打勾（使用者 2026-11-06 要求一次到位），記住上次的選擇
-  try { chrome.storage.local.get('signAutoSend').then((r) => { $('.auto').checked = r.signAutoSend !== false; }); } catch (e) { $('.auto').checked = true; }
+  // 「自動傳送」依縣市預設（新竹市預設不勾，桃園預設打勾），紅旗公文一律鎖定不勾
+  try {
+    chrome.storage.local.get('signAutoSend').then((r) => {
+      const hccg = globalThis.GW_HCCG || null;
+      const redNow = !!(globalThis.GW_HCCG_TRIAGE && globalThis.GW_HCCG_TRIAGE.evaluateText(readSubjectHint(), T).blockAutoSend);
+      if (redNow) { $('.auto').checked = false; $('.auto').disabled = true; }
+      else if (hccg && hccg.defaultAutoSend === false) { $('.auto').checked = r.signAutoSend === true; }
+      else { $('.auto').checked = r.signAutoSend !== false; }
+    });
+  } catch (e) {
+    const hccg = globalThis.GW_HCCG || null;
+    $('.auto').checked = !(hccg && hccg.defaultAutoSend === false);
+  }
 
   // 監聽「檔號設定」視窗一鍵存入的請求
   window.addEventListener('message', async (ev) => {

@@ -130,7 +130,7 @@
       const s = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
       const p = new URL(s);
       if (p.protocol !== 'https:' && p.protocol !== 'http:') return null;
-      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.tyc\.edu\.tw$/i.test(p.hostname)) return null;
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.(?:tyc|hc)\.edu\.tw$/i.test(p.hostname)) return null;
       const tilde = p.pathname.match(/^\/(~[^/]+)/);
       const prefix = tilde ? '/' + tilde[1] : '';
       const t = (p.searchParams.get('type') || '').toLowerCase();
@@ -167,11 +167,11 @@
         ? `已指定處室校網：${shortSchoolUrl(cur)}（處室編號 ${dept}，點下方「儲存並套用」生效，送校網將直接開啟此處室新增公告頁）`
         : `已指定校網：${shortSchoolUrl(cur)}（點下方「儲存並套用」生效，送校網時會依您的處室開啟新增公告頁）`;
     } else if (cur && !norm) {
-      h.textContent = '請輸入桃園市學校的 *.tyc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw、處室公告頁或 NSS 公告頁網址），或先留空。';
+      h.textContent = '請輸入桃園市或新竹市學校的 *.tyc.edu.tw／*.hc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw、處室公告頁或 NSS 公告頁網址），或先留空。';
     } else if (fallback) {
       h.textContent = `目前留空，按「📤 送校網」會使用${autoCreateUrl ? '上次自動記住的校網' : '本版預設校網'}：${shortSchoolUrl(fallback)}`;
     } else {
-      h.textContent = '可貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw）、XOOPS 處室公告頁或 NSS 公告頁網址（含 /nss/）；非此兩系統亦可留空，不影響簽辦、存檔與歸檔。';
+      h.textContent = '可貼上貴校首頁網址（如 *.tyc.edu.tw 或 *.hc.edu.tw）、XOOPS 處室公告頁或 NSS 公告頁網址（含 /nss/）；非此兩系統亦可留空，不影響簽辦、存檔與歸檔。';
     }
   }
 
@@ -618,7 +618,7 @@
     document.querySelectorAll('.bad').forEach((e) => e.classList.remove('bad'));
     const bad = (sel, msg) => { const e = typeof sel === 'string' ? $(sel) : sel; if (e) { e.classList.add('bad'); e.focus(); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return msg; };
     if (!v.title) return bad('#title', '請填職稱（校網發布者會用它自動選你）');
-    if (v.createUrl && !normalizeCreateUrl(v.createUrl)) return bad('#create-url', '校網網址格式不對：請貼上桃園市學校網址（例如 https://www.ltes.tyc.edu.tw）或「新增公告」完整網址，或先留空');
+    if (v.createUrl && !normalizeCreateUrl(v.createUrl)) return bad('#create-url', '校網網址格式不對：請貼上桃園市（*.tyc.edu.tw）或新竹市（*.hc.edu.tw）學校網址或「新增公告」完整網址，或先留空');
     const clsInputs = [...document.querySelectorAll('#cls-list .cls-row input:first-of-type')];
     if (!v.classes.length) return bad(clsInputs[0] || '#add-cls', '請至少填一個檔號');
     for (let i = 0; i < cfg.classes.length; i++) {
@@ -1083,9 +1083,12 @@
       if (ph) applyFix({ field: 'unit', tpl: ph.tpl, unit: ph.unit, msg: `請將示範字「${ph.unit}」改成貴校實際會辦對象姓名，或取消勾選「要會辦」` });
     });
   }
+  let preferHccg = false;
   if ($('#go-odis-after-save')) {
     $('#go-odis-after-save').addEventListener('click', () => {
-      const url = 'https://odis.tycg.gov.tw/';
+      const hccg = globalThis.GW_HCCG;
+      const useHccg = !!(hccg && (preferHccg || /\.hc\.edu\.tw\b/i.test((cfg && cfg.createUrl) || '')));
+      const url = useHccg ? hccg.odisUrl : 'https://odis.tycg.gov.tw/';
       if (hasChrome && chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url });
       else window.open(url, '_blank', 'noopener');
     });
@@ -1108,6 +1111,43 @@
         ''
       );
     });
+  }
+  if (globalThis.GW_HCCG && globalThis.GW_HCCG.preset) {
+    const hccg = globalThis.GW_HCCG;
+    const chiefBtn = $('#apply-chief');
+    if (chiefBtn && chiefBtn.parentElement && !$('#apply-hccg-chief')) {
+      const btn = el('button', {
+        type: 'button',
+        class: 'btn pri',
+        id: 'apply-hccg-chief',
+        text: '⚡ 新竹市資訊組長一鍵範例（4 組固定擬辦）',
+        onclick: () => {
+          const p = hccg.preset;
+          cfg.office = p.office || '';
+          cfg.title = p.title || '';
+          cfg.templates = (p.templates || []).map((t) => normTpl(t));
+          preferHccg = true;
+          renderAll();
+          touch();
+          setMsg('已套用新竹市資訊組長 4 組固定擬辦（保留貴校校網網址與既有檔號）。請填好貴校 NSS 網址與檔號後，按「💾 儲存並套用」！', 'ok');
+        },
+      });
+      chiefBtn.parentElement.prepend(btn);
+    }
+    const openOdisBtn = $('#open-odis');
+    if (openOdisBtn && openOdisBtn.parentElement && !$('#open-hccg-odis')) {
+      const hBtn = el('button', {
+        type: 'button',
+        class: 'btn sm',
+        id: 'open-hccg-odis',
+        text: '📂 開啟新竹市公文系統查檔號',
+        onclick: () => {
+          if (hasChrome && chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url: hccg.odisUrl });
+          else window.open(hccg.odisUrl, '_blank', 'noopener');
+        },
+      });
+      openOdisBtn.insertAdjacentElement('afterend', hBtn);
+    }
   }
 
   // ---------- 事件 ----------
@@ -1134,7 +1174,7 @@
       if (raw && !normalizeCreateUrl(raw)) {
         $('#create-url').classList.add('bad');
         $('#create-url').focus();
-        setMsg('⚠ 校網網址格式不對：請貼上桃園市學校網址（例如 https://www.ltes.tyc.edu.tw）', 'err');
+        setMsg('⚠ 校網網址格式不對：請貼上桃園市（*.tyc.edu.tw）或新竹市（*.hc.edu.tw）學校網址', 'err');
         return;
       }
       if (!raw && !autoCreateUrl && !ED.defaultCreateUrl) {

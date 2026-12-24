@@ -27,7 +27,16 @@ test('manifest 已掛載 /nss/* 雙世界腳本且未新增任何額外權限', 
   assert.strictEqual(nssScripts.length, 2);
   assert.ok(nssScripts.some((c) => !c.world && c.js.includes('nss.js') && c.js.includes('panel.js')));
   assert.ok(nssScripts.some((c) => c.world === 'MAIN' && c.js.includes('nss.js') && c.js.includes('bridge-main.js')));
-  assert.deepStrictEqual(manifest.host_permissions, [
+  const reg = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'counties.json'), 'utf8'));
+  const foreignDomains = Object.entries(reg.counties || {})
+    .filter(([k]) => k !== reg.home)
+    .flatMap(([, c]) => c.hosts || []);
+  const homeHosts = (manifest.host_permissions || []).filter((pattern) => {
+    const m = pattern.match(/^[a-z*]+:\/\/([^/]+)/i);
+    const h = ((m && m[1]) || pattern).toLowerCase().replace(/^\*\./, '');
+    return !foreignDomains.some((d) => h === d || h.endsWith('.' + d));
+  });
+  assert.deepStrictEqual(homeHosts, [
     'https://*.tyc.edu.tw/*',
     'https://odis.tycg.gov.tw/*',
     'https://edms.tycg.gov.tw/*',

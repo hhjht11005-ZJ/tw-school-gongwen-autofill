@@ -27,7 +27,7 @@ function normalizeCreateUrl(u) {
     const s = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
     const p = new URL(s);
     if (p.protocol !== 'https:' && p.protocol !== 'http:') return '';
-    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.tyc\.edu\.tw$/i.test(p.hostname)) return '';
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.(?:tyc|hc)\.edu\.tw$/i.test(p.hostname)) return '';
     const tilde = p.pathname.match(/^\/(~[^/]+)/);
     const prefix = tilde ? '/' + tilde[1] : '';
     const t = (p.searchParams.get('type') || '').toLowerCase();
@@ -378,7 +378,7 @@ async function handleTake() {
 // 在公文製作視窗送一次真的滑鼠點擊，點完立刻解除。只接受公文製作頁（edms）發來的請求。
 async function trustedClick(msg, sender) {
   const tabId = sender && sender.tab && sender.tab.id;
-  if (!tabId || !/^https:\/\/edms\.tycg\.gov\.tw\/DocEditorHome/i.test(sender.url || sender.tab.url || '')) {
+  if (!tabId || !/^https:\/\/edms\.(?:tycg|hccg)\.gov\.tw\/DocEditorHome/i.test(sender.url || sender.tab.url || '')) {
     return { ok: false, error: '只能在公文製作視窗使用' };
   }
   const x = Number(msg.x), y = Number(msg.y);
@@ -437,7 +437,7 @@ function convertOffice(msg) {
 // 自動送出成功後關掉公文製作視窗：只關發出請求的那個公文製作分頁／視窗
 async function closeEditor(sender) {
   const tab = sender && sender.tab;
-  if (!tab || !/^https:\/\/edms\.tycg\.gov\.tw\/DocEditorHome/i.test(sender.url || tab.url || '')) return { ok: false };
+  if (!tab || !/^https:\/\/edms\.(?:tycg|hccg)\.gov\.tw\/DocEditorHome/i.test(sender.url || tab.url || '')) return { ok: false };
   await chrome.tabs.remove(tab.id);
   return { ok: true };
 }
@@ -450,14 +450,16 @@ async function handleInstalled(d) {
   }
   await chrome.storage.local.remove('pendingUpdateVer').catch(() => {});
   if (d && d.reason === 'update') {
-    const r = await chrome.storage.local.get('justUpdatedFromOptions').catch(() => ({}));
+    const r = await chrome.storage.local.get(['justUpdatedFromOptions', 'gwConfig']).catch(() => ({}));
     const ts = Number(r && r.justUpdatedFromOptions) || 0;
     await chrome.storage.local.remove('justUpdatedFromOptions').catch(() => {});
     // 只有使用者親自點「立即套用更新」（設定頁被關掉）才自動開公文系統分頁，避免背景靜默更新打擾
     if (ts && Date.now() - ts < 3 * 60 * 1000) {
       const ver = chrome.runtime.getManifest().version;
       await chrome.storage.local.set({ justUpdatedBannerVer: { ver, ts: Date.now() } }).catch(() => {});
-      await chrome.tabs.create({ url: ODIS_URL }).catch(() => {});
+      const schoolUrl = String((r && r.gwConfig && r.gwConfig.createUrl) || '');
+      const targetOdis = /\.hc\.edu\.tw\b/i.test(schoolUrl) ? 'https://odis.hccg.gov.tw/' : ODIS_URL;
+      await chrome.tabs.create({ url: targetOdis }).catch(() => {});
     }
   }
 }

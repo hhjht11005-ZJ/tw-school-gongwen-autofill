@@ -1265,7 +1265,11 @@
     const meta = rowMeta(tr);
     const docNo = meta.docNo;
     const ready = isReview ? (C.length > 0 || !!(globalThis.GW_CONFIGURED)) : (!!globalThis.GW_CONFIGURED && baseT.length && C.length);
-    const rec = ready && globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, meta.subject) : null;
+    const hccg = globalThis.GW_HCCG || null;
+    const triage = (!isReview && globalThis.GW_HCCG_TRIAGE) ? globalThis.GW_HCCG_TRIAGE.evaluateRow(tr, meta, T) : null;
+    const isRed = !!(triage && triage.blockAutoSend);
+    const rec = ready ? ((triage && triage.level === 'green' && triage.rec) || (globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, meta.subject) : null)) : null;
+    const defaultAuto = !isReview && !isRed && (!hccg || hccg.defaultAutoSend !== false);
     const m = doc.createElement('div');
     m.className = 'gw-signmenu';
     m.setAttribute('role', 'dialog');
@@ -1273,8 +1277,8 @@
     // 會辦對象是個人（有所屬單位）時，選單只顯示單位，不把姓名直接寫在畫面上（2026-11-15 使用者要求）
     const coTag = (t) => (globalThis.GW_CO_SUMMARY ? globalThis.GW_CO_SUMMARY(t) : (t.coUnit ? '＋會辦' + (t.coUnitParent || t.coUnit) : ''));
     m.innerHTML = `<div class="gw-sm-h">✍ ${docNo} ${isReview ? '會辦／會核意見（處室主管常用）' : '簽辦（自動填便簽）'}</div>
-      ${ready ? `${rec ? `<div class="gw-rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : ''}
-      <label class="gw-sm-auto"><input type="checkbox" name="gw-auto" ${isReview ? '' : 'checked'}> 填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}）</label>
+      ${ready ? `${isRed ? `<div class="gw-red-warn">🛑 紅旗公文（${esc(triage.reasons.join('、'))}）：已強制鎖定不自動傳送，請先詳閱公文後手動送出。</div>` : ''}${rec ? `<div class="gw-rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : ''}
+      <label class="gw-sm-auto"><input type="checkbox" name="gw-auto" ${defaultAuto ? 'checked' : ''} ${isRed ? 'disabled' : ''}> 填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}）</label>
       ${C.length ? `<div class="gw-sm-cls">${C.map((c, i) => `<label><input type="radio" name="gw-cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('')}</div>` : ''}
       ${T.map((t, i) => `<button type="button" class="gw-sm-tpl${rec && rec.index === i ? ' rec' : ''}" data-i="${i}">${rec && rec.index === i ? '<span class="gw-rec-pill">推薦</span>' : ''}${esc(t.label)}<small>${esc(t.level)}${esc(coTag(t))}</small></button>`).join('')}
       <button type="button" class="gw-sm-tpl gw-sm-setup"><small>⚙ 修改我的範本與檔號（遇 306 未立案點這裡改）${EXT_VER ? '・v' + EXT_VER : ''}</small></button>`
@@ -1307,9 +1311,10 @@
       }
       const pencil = tr.querySelector(SEL_EDMS_OPEN);
       if (!pencil) { b.textContent = '找不到這列的「公文製作」按鈕'; return; }
-      const autoSend = !!(m.querySelector('input[name=gw-auto]') || {}).checked;
+      const autoSend = isRed ? false : !!(m.querySelector('input[name=gw-auto]') || {}).checked;
       try {
-        await chrome.storage.local.set({ signAutoSend: autoSend, pendingSign: { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND } });
+        const pendingSign = { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND };
+        await chrome.storage.local.set(isRed ? { pendingSign } : { signAutoSend: autoSend, pendingSign });
       } catch (err) {
         if (isCtxInvalid(err)) { showReloadCard(doc); closeSignMenu(); return; }
         b.textContent = '擴充功能已更新，請重新整理公文系統'; return;
@@ -1321,9 +1326,17 @@
     });
     doc.body.appendChild(m);
     signMenu = m; // 記下開著的選單，✕／Esc／點外面才關得掉（v1.4.0～v1.8.3 漏寫，✕ 按了沒反應）
-    // 主辦公文「自動傳送」預設打勾（使用者 2026-11-06 要求一次到位），會辦／會核預設不勾讓主任先看過
+    // 主辦公文「自動傳送」依縣市預設（新竹市預設不勾，桃園預設打勾），紅旗公文一律鎖定不勾
     if (!isReview) {
-      try { chrome.storage.local.get('signAutoSend').then((r) => { const cb = m.querySelector('input[name=gw-auto]'); if (cb) cb.checked = r.signAutoSend !== false; }); } catch (e) { /* ignore */ }
+      try {
+        chrome.storage.local.get('signAutoSend').then((r) => {
+          const cb = m.querySelector('input[name=gw-auto]');
+          if (!cb) return;
+          if (isRed) { cb.checked = false; cb.disabled = true; }
+          else if (hccg && hccg.defaultAutoSend === false) { cb.checked = r.signAutoSend === true; }
+          else { cb.checked = r.signAutoSend !== false; }
+        });
+      } catch (e) { /* ignore */ }
     }
     const r = anchor.getBoundingClientRect();
     const win = doc.defaultView;
@@ -1434,6 +1447,7 @@
       if (!wrap) continue;
       // 已經處理過的列也再檢查一次（兩個函式都會先看按鈕是不是已經有了，不會重複加）
       if (mainTab) addSignButton(doc, wrap, tr, false);
+      if (mainTab && globalThis.GW_HCCG_TRIAGE) globalThis.GW_HCCG_TRIAGE.decorateRow(doc, wrap, tr, rowMeta(tr), openSignMenu);
       if (reviewTab) addSignButton(doc, wrap, tr, true);
       if (commitList) addArchiveButton(doc, wrap, tr);
     }

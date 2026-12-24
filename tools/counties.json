@@ -12,6 +12,13 @@
       "hosts": ["kcg.gov.tw", "kh.edu.tw"],
       "docs": ["docs/KAOHSIUNG-INSTALL.md"],
       "tests": ["test/kaohsiung-*.js"]
+    },
+    "hccg": {
+      "name": "新竹市",
+      "filePrefix": "hccg-",
+      "hosts": ["hc.edu.tw", "hccg.gov.tw"],
+      "docs": ["docs/HSINCHU-INSTALL.md"],
+      "tests": ["test/hsinchu-*.js"]
     }
   }
 }

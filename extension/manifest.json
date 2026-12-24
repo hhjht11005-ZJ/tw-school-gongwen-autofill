@@ -13,7 +13,10 @@
   "host_permissions": [
     "https://*.tyc.edu.tw/*",
     "https://odis.tycg.gov.tw/*",
-    "https://edms.tycg.gov.tw/*"
+    "https://edms.tycg.gov.tw/*",
+    "https://*.hc.edu.tw/*",
+    "https://odis.hccg.gov.tw/*",
+    "https://edms.hccg.gov.tw/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -129,6 +132,72 @@
     {
       "matches": [
         "https://edms.tycg.gov.tw/DocEditorHome*"
+      ],
+      "js": [
+        "edms-main.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.hc.edu.tw/nss/*"
+      ],
+      "js": [
+        "vendor/pdf.min.js",
+        "vendor/pdf.worker.min.js",
+        "parser.js",
+        "edition.js",
+        "diag.js",
+        "nss.js",
+        "panel.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.hc.edu.tw/nss/*"
+      ],
+      "js": [
+        "nss.js",
+        "bridge-main.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://odis.hccg.gov.tw/USER/*",
+        "https://odis.hccg.gov.tw/LIB/*"
+      ],
+      "js": [
+        "edition.js",
+        "diag.js",
+        "hccg-config.js",
+        "hccg-triage.js",
+        "sign-templates.js",
+        "odis.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://edms.hccg.gov.tw/DocEditorHome*"
+      ],
+      "js": [
+        "edition.js",
+        "diag.js",
+        "hccg-config.js",
+        "hccg-triage.js",
+        "sign-templates.js",
+        "edms.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://edms.hccg.gov.tw/DocEditorHome*"
       ],
       "js": [
         "edms-main.js"
