@@ -13,15 +13,25 @@
 ## 一、首次安裝（建議固定資料夾，日後 5 秒更新不丟設定）
 
 ### 1. 下載到行政電腦固定資料夾
-開啟命令提示字元（CMD）或 PowerShell，執行：
 
+#### 方式 A：免安裝 Git（最推薦，Windows 內建 PowerShell 一行搞定）
+開啟命令提示字元（CMD），執行：
+
+```bat
+mkdir D:\Tools
+cd /d D:\Tools
+powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $z='D:\Tools\hccg.zip'; $t='D:\Tools\_hccg_tmp'; Invoke-WebRequest 'https://github.com/hhjht11005-ZJ/tw-school-gongwen-autofill/archive/refs/heads/feat/hsinchu-city.zip' -OutFile $z -UseBasicParsing; if(Test-Path $t){Remove-Item $t -Recurse -Force}; Expand-Archive $z $t -Force; $src=(Get-ChildItem $t -Directory | Select-Object -First 1).FullName; if(Test-Path 'D:\Tools\hccg-gongwen-autofill'){Remove-Item 'D:\Tools\hccg-gongwen-autofill' -Recurse -Force}; Move-Item $src 'D:\Tools\hccg-gongwen-autofill'; Remove-Item $z,$t -Recurse -Force; Write-Host 'OK! Ready: D:\Tools\hccg-gongwen-autofill'"
+```
+
+#### 方式 B：瀏覽器直接下載 ZIP
+下載 `https://github.com/hhjht11005-ZJ/tw-school-gongwen-autofill/archive/refs/heads/feat/hsinchu-city.zip`，解壓縮並將資料夾改名放到 `D:\Tools\hccg-gongwen-autofill`。
+
+#### 方式 C：若電腦已安裝 Git
 ```bat
 mkdir D:\Tools
 cd /d D:\Tools
 git clone -b feat/hsinchu-city https://github.com/hhjht11005-ZJ/tw-school-gongwen-autofill.git hccg-gongwen-autofill
 ```
-
-*(不想裝 Git 也可以從 GitHub 下載 `feat/hsinchu-city` ZIP，解壓到固定資料夾 `D:\Tools\hccg-gongwen-autofill`。)*
 
 ### 2. 在 Chrome 載入未封裝擴充功能
 1. 開啟 Chrome 網址列輸入：`chrome://extensions`
@@ -43,10 +53,10 @@ git clone -b feat/hsinchu-city https://github.com/hhjht11005-ZJ/tw-school-gongwe
 
 ---
 
-## 二、5 秒無痛更新（保留全部設定與統計）
+## 二、5 秒無痛更新（免 Git 也支援，保留全部設定與統計）
 
 只要不要移動 `D:\Tools\hccg-gongwen-autofill` 資料夾：
-1. 雙擊執行 `D:\Tools\hccg-gongwen-autofill\scripts\update-hccg.bat`
+1. 雙擊執行 `D:\Tools\hccg-gongwen-autofill\scripts\update-hccg.bat`（有裝 Git 會跑 `git pull`，沒裝 Git 會自動呼叫 PowerShell 下載覆蓋更新）
 2. 到 `chrome://extensions` 找到「公文自動填入」點一下「**🔄 重新載入**」
 
 所有檔號、擬辦範本、轉寄群組與統計資料皆存在本機 Chrome `chrome.storage.local`，更新不會遺失。
