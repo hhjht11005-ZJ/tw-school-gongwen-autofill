@@ -185,7 +185,7 @@
     const fallback = autoCreateUrl || ED.defaultCreateUrl || '';
     if (cur && norm) {
       h.textContent = isNssHome(norm)
-        ? '這是 NSS 校網的首頁，通常沒有「新增公告」。請打開處室公告頁，把整串網址貼過來（如 https://貴校網址/nss/s/main/p/staff1）'
+        ? '這是 NSS 校網首頁：若貴校登入後在首頁就能直接按「新增公告」，直接儲存即可；若須點進處室頁才看得到「新增公告」，請改貼該處室公告頁網址（如 https://貴校網址/nss/s/main/p/staff1）。'
         : /\/nss\//i.test(norm)
         ? `已指定 NSS 校網公告頁：${norm}（點下方「儲存並套用」生效，送校網將直接開啟此 NSS 公告頁）`
         : dept
