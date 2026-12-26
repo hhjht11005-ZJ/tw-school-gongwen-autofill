@@ -155,6 +155,16 @@
       .panel h2 { font-size: 15px; font-weight: 800; margin: 0; color: #14532d; }
       .panel-x { border: 0; background: #eef5f0; color: #2f553c; border-radius: 6px; padding: 2px 7px; font-size: 13px; }
       .panel-x:hover { background: #dbece0; color: #14532d; }
+      .panel-tabs { flex: none; display: flex; gap: 6px; margin: 0 0 8px; }
+      .panel-tabs[hidden] { display: none; }
+      .ptab { flex: 1; border: 1px solid #c9d8cd; background: #f4f8f5; color: #2f553c; border-radius: 8px; padding: 5px 8px; font-size: 12.5px; font-weight: 700; }
+      .ptab:hover { background: #e2eee4; }
+      .ptab.active { background: #167942; border-color: #167942; color: #fff; }
+      .ptab.review.active { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+      .rv-group { font-size: 12px; font-weight: 700; color: #6d28d9; margin: 6px 0 4px; padding-left: 2px; }
+      .rv-group:first-child { margin-top: 0; }
+      .tpl.rv { background: #f5f3ff; border-color: #ddd6fe; }
+      .tpl.rv:hover { background: #ede9fe; border-color: #7c3aed; }
       .cls { flex: none; display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-size: 13px; }
       .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
         scrollbar-width: thin; scrollbar-color: #86b898 #edf4ef; }
@@ -215,9 +225,13 @@
             <h2>✍ 簽辦範本（自動填便簽）</h2>
             <button class="panel-x" type="button" aria-label="關閉簽辦範本">✕</button>
           </div>
+          <div class="panel-tabs" role="tablist" hidden>
+            <button class="ptab active" type="button" role="tab" data-tab="sign" aria-selected="true">✍ 擬辦範本</button>
+            <button class="ptab review" type="button" role="tab" data-tab="review" aria-selected="false">🟣 會辦／核稿意見</button>
+          </div>
           <div class="cls" role="radiogroup" aria-label="檔號"></div>
           <div class="list"></div>
-          <label class="note"><input type="checkbox" class="auto"> 填好後自動傳送（陳核／會辦，系統會先儲存）</label>
+          <label class="note"><input type="checkbox" class="auto"> <span class="auto-label">填好後自動傳送（陳核／會辦／核稿，系統會先儲存）</span></label>
         </div>
         <button class="fab fab-sign" type="button" aria-expanded="false" title="點這裡開啟一鍵簽辦範本，自動填好檔號、決行層級與便簽內容">
           <span class="fab-icon" aria-hidden="true">⚡</span>
@@ -324,6 +338,7 @@
     panel.classList.toggle('open', open);
     fab.setAttribute('aria-expanded', String(open));
     if (open) {
+      renderLists();
       fabUsedCount += 1;
       applyCalmMode();
       const shouldPersist = fabUsedCount >= 2;
@@ -342,18 +357,29 @@
     }
   }
   function allSameOriginDocs() {
-    const docs = [document];
-    for (let i = 0; i < window.frames.length; i++) {
+    const seen = new Set();
+    const docs = [];
+    const walk = (win, depth) => {
+      if (!win || depth > 2) return;
       try {
-        if (window.frames[i].document) docs.push(window.frames[i].document);
+        const d = win.document;
+        if (d && !seen.has(d)) {
+          seen.add(d);
+          docs.push(d);
+        }
+        const frames = win.frames || [];
+        for (let i = 0; i < frames.length; i++) {
+          walk(frames[i], depth + 1);
+        }
       } catch (e) { /* 跨網域略過 */ }
-    }
+    };
+    walk(window, 0);
     return docs;
   }
   function ensureHostMounted() {
     if (document.body && !host.isConnected) document.body.appendChild(host);
   }
-  let lastSubjectHint = '';
+  let lastDocSig = '';
   // 依頁面是否出現「傳送歸檔」切換左下角模式：決行歸檔頁只顯示「一鍵歸檔」，主辦公文頁顯示「一鍵簽辦範本」
   function syncMode() {
     ensureHostMounted();
@@ -371,11 +397,12 @@
       }
       showActiveGuideIfNeeded();
     }
-    // 垂直／水平分割切換或在文稿總管換份公文時，若來文主旨更新且面板沒開著，自動刷新本機推薦範本
+    // 垂直／水平分割切換或在文稿總管換份公文時，若來文主旨／速別／密等更新且面板沒開著，自動刷新本機推薦與紅旗鎖定
     if (!isArchiveMode && !panel.classList.contains('open')) {
-      const subj = readSubjectHint();
-      if (subj !== lastSubjectHint) {
-        lastSubjectHint = subj;
+      const ctx = readDocContext();
+      const sig = `${ctx.subject}\n${ctx.metaText}`;
+      if (sig !== lastDocSig) {
+        lastDocSig = sig;
         renderLists();
       }
     }
@@ -403,8 +430,48 @@
 
   // 範本、檔號來自每位組長自己的設定（讀完設定才畫；設定頁改了會即時更新）
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const hccgCfg = globalThis.GW_HCCG || null;
+  let panelTab = 'sign'; // 'sign' 擬辦範本 | 'review' 我的會辦／核稿意見
+  let savedSignAutoSend = !(hccgCfg && hccgCfg.defaultAutoSend === false);
+  let reviewItems = [];
+  function syncAutoCheckbox(triageArg) {
+    const cb = $('.auto');
+    const lbl = $('.auto-label');
+    if (lbl) lbl.textContent = `填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}，系統會先儲存）`;
+    if (!cb) return;
+    const triage = triageArg !== undefined ? triageArg : evaluateEdmsTriage();
+    if (triage && triage.blockAutoSend) {
+      cb.checked = false;
+      cb.disabled = true;
+    } else {
+      cb.disabled = false;
+      cb.checked = panelTab === 'review' ? false : savedSignAutoSend;
+    }
+  }
+  function buildEdmsLockBanner(triage) {
+    if (!triage || !triage.blockAutoSend) return '';
+    if (triage.missingSubject) {
+      return '<div style="font-weight:700;font-size:12.5px;line-height:1.45;color:#92400e;background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:5px 8px;margin:0 0 6px;">🔒 尚未讀到公文主旨：為避免漏判紅旗／最速件／密件，已先鎖定不自動傳送，請確認公文已載入並親自核對後再送出。</div>';
+    }
+    return `<div style="font-weight:700;font-size:12.5px;line-height:1.45;color:#991b1b;background:#fee2e2;border:1px solid #f87171;border-radius:6px;padding:5px 8px;margin:0 0 6px;">🛑 紅旗公文（${esc(triage.reasons.join('、'))}）：已鎖定不自動傳送，請詳閱後手動送出。</div>`;
+  }
   function renderLists() {
-    if (!globalThis.GW_CONFIGURED) {
+    const mine = globalThis.GW_REVIEW_TEMPLATES || null;
+    const hasReview = !!(mine && ((mine.co && mine.co.length) || (mine.check && mine.check.length)));
+    if (!hasReview && panelTab === 'review') panelTab = 'sign';
+    const tabsEl = $('.panel-tabs');
+    if (tabsEl) {
+      tabsEl.hidden = !hasReview;
+      for (const b of tabsEl.querySelectorAll('.ptab')) {
+        const on = b.dataset.tab === panelTab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      }
+    }
+    const ctx = readDocContext();
+    const triage = evaluateEdmsTriage(ctx);
+    syncAutoCheckbox(triage);
+    if (!globalThis.GW_CONFIGURED && !hasReview) {
       fabBadge.textContent = '待設定';
       fabBadge.classList.add('warn');
       $('.cls').innerHTML = '';
@@ -413,19 +480,22 @@
     }
     fabBadge.textContent = '快速';
     fabBadge.classList.remove('warn');
-    const subj = readSubjectHint();
-    const triage = globalThis.GW_HCCG_TRIAGE ? globalThis.GW_HCCG_TRIAGE.evaluateText(subj, T) : null;
-    const isRed = !!(triage && triage.blockAutoSend);
-    const rec = (triage && triage.level === 'green' && triage.rec) || (globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, subj) : null);
-    if (triage) {
-      if (isRed) { $('.auto').checked = false; $('.auto').disabled = true; }
-      else { $('.auto').disabled = false; }
-    }
-    const redHtml = isRed
-      ? `<div style="font-weight:700;font-size:12.5px;line-height:1.45;color:#991b1b;background:#fee2e2;border:1px solid #f87171;border-radius:6px;padding:5px 8px;margin:0 0 6px;">🛑 紅旗公文（${esc(triage.reasons.join('、'))}）：已鎖定不自動傳送，請詳閱後手動送出。</div>`
-      : '';
-    const coTag = (t) => (globalThis.GW_CO_SUMMARY ? globalThis.GW_CO_SUMMARY(t) : (t.coUnit ? '＋會辦' + (t.coUnitParent || t.coUnit) : ''));
     $('.cls').innerHTML = C.map((c, i) => `<label><input type="radio" name="cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('');
+    const redHtml = buildEdmsLockBanner(triage);
+    if (panelTab === 'review' && hasReview) {
+      reviewItems = [...(mine.co || []), ...(mine.check || [])];
+      const groupHead = (i) => (i === 0 || reviewItems[i].kind !== reviewItems[i - 1].kind
+        ? `<div class="rv-group">${reviewItems[i].kind === 'co' ? '會辦意見' : '核稿意見'}</div>` : '');
+      $('.list').innerHTML = redHtml + reviewItems.map((t, i) =>
+        `${groupHead(i)}<button class="tpl rv" type="button" data-rv-i="${i}">${esc(t.label)}<small>內容：${esc(t.text.split('\n').join(' '))}｜${esc(t.level)}</small></button>`).join('') +
+        '<button class="tpl gw-email-here" type="button"><small>✉ 轉寄此件 Email（純本機・Alt+Shift+E）</small></button>' +
+        '<button class="tpl gw-setup" type="button"><small>⚙ 修改會辦／核稿意見與檔號</small></button>';
+      return;
+    }
+    const rec = triage
+      ? (triage.level === 'green' ? triage.rec : null)
+      : (globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, ctx.subject) : null);
+    const coTag = (t) => (globalThis.GW_CO_SUMMARY ? globalThis.GW_CO_SUMMARY(t) : (t.coUnit ? '＋會辦' + (t.coUnitParent || t.coUnit) : ''));
     $('.list').innerHTML = redHtml + (rec ? `<div class="rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : '') +
       T.map((t, i) => `<button class="tpl${rec && rec.index === i ? ' rec' : ''}" type="button" data-i="${i}">${rec && rec.index === i ? '<span class="rec-pill">推薦</span>' : ''}${esc(t.label)}<small>內容：${esc(t.text.split('\n').join(' '))}｜${esc(t.level)}${esc(coTag(t))}</small></button>`).join('') +
       '<button class="tpl gw-email-here" type="button"><small>✉ 轉寄此件 Email（純本機・Alt+Shift+E）</small></button>' +
@@ -458,14 +528,89 @@
   document.addEventListener('click', (e) => {
     if (panel.classList.contains('open') && !e.composedPath().includes(host)) setPanelOpen(false);
   });
-  function readSubjectHint() {
+  function cleanDocText(d) {
+    if (!d || !d.body) return '';
+    try {
+      const clone = d.body.cloneNode(true);
+      clone.querySelectorAll('script, style, select, .rcbSlide, .rcbList, #gw-sign-host').forEach((n) => n.remove());
+      clone.querySelectorAll('td, th').forEach((n) => n.appendChild(d.createTextNode(' ')));
+      clone.querySelectorAll('br, tr, p, div, li').forEach((n) => n.appendChild(d.createTextNode('\n')));
+      return String(clone.textContent || '').replace(/\r/g, '');
+    } catch (e) {
+      return String((d.body && (d.body.innerText || d.body.textContent)) || '').replace(/\r/g, '');
+    }
+  }
+  function normalizeSecretLevel(raw) {
+    const cleaned = String(raw || '')
+      .split(/(?:附\s*件|發\s*文\s*字\s*號|發\s*文\s*日\s*期|主\s*旨|速\s*別|說\s*明|正\s*本|副\s*本|受\s*文\s*者)/)[0]
+      .replace(/[\s\u3000()（）:：]/g, '');
+    if (!cleaned || /^(?:普通|一般|非密件|無|-+)$/.test(cleaned)) return '';
+    if (/絕對機密|極機密|機密|密件/.test(cleaned)) return cleaned.match(/絕對機密|極機密|機密|密件/)[0];
+    if (cleaned === '密') return '密件';
+    return '';
+  }
+  function readDocContext() {
+    let subject = '';
+    let speed = '';
+    let secret = '';
     try {
       for (const d of allSameOriginDocs()) {
-        const m = ((d.body && (d.body.innerText || d.body.textContent)) || '').match(/主\s*旨\s*[：:]\s*([^\n]{2,120})/);
-        if (m) return m[1].trim();
+        const txt = cleanDocText(d);
+        if (!subject && txt) {
+          const ms = txt.match(/主\s*旨\s*[：:]\s*([^\n]+(?:\n(?!說\s*明|正\s*本|副\s*本|抄\s*本|開\s*會|速\s*別|密\s*等|附\s*件)[^\n]+){0,2})/);
+          if (ms) subject = ms[1].replace(/\s+/g, ' ').trim().slice(0, 240);
+        }
+        if (!speed && txt) {
+          const mp = txt.match(/速\s*別\s*[：:]\s*(最速件|速件|普通件)/);
+          if (mp && mp[1] === '最速件') speed = '最速件';
+        }
+        if (!secret && txt) {
+          const mc = txt.match(/密\s*等(?:及解密條件(?:或保密期限)?)?\s*[：:]\s*([^\n]{1,30})/);
+          if (mc) secret = normalizeSecretLevel(mc[1]);
+        }
+        if (d.querySelectorAll && (!speed || !secret)) {
+          // <select> 僅檢查目前選取項，避免把未選取的「最速件／密件」option 誤判成紅旗
+          for (const sel of d.querySelectorAll('select')) {
+            const opt = sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+            const optTxt = String((opt && opt.textContent) || '').trim();
+            if (!speed && optTxt.includes('最速件')) speed = '最速件';
+            if (!secret) {
+              const idHint = `${sel.id || ''} ${sel.name || ''} ${(sel.getAttribute && sel.getAttribute('aria-label')) || ''}`;
+              if (/絕對機密|極機密|機密|密件/.test(optTxt)) {
+                secret = optTxt.match(/絕對機密|極機密|機密|密件/)[0];
+              } else if (/secret|密等/i.test(idHint) && normalizeSecretLevel(optTxt)) {
+                secret = normalizeSecretLevel(optTxt);
+              }
+            }
+          }
+          for (const inp of d.querySelectorAll('input:not([type="hidden"])')) {
+            const val = String(inp.value || '').trim();
+            if (!val) continue;
+            if (!speed && val.includes('最速件')) speed = '最速件';
+            if (!secret) {
+              const idHint = `${inp.id || ''} ${inp.name || ''} ${(inp.getAttribute && inp.getAttribute('aria-label')) || ''}`;
+              if (/絕對機密|極機密|機密|密件/.test(val)) {
+                secret = val.match(/絕對機密|極機密|機密|密件/)[0];
+              } else if (/secret|密等/i.test(idHint) && normalizeSecretLevel(val)) {
+                secret = normalizeSecretLevel(val);
+              }
+            }
+          }
+        }
       }
-      return '';
-    } catch (e) { return ''; }
+    } catch (e) { /* ignore */ }
+    return { subject, speed, secret, metaText: [speed, secret].filter(Boolean).join(' ') };
+  }
+  function readSubjectHint() {
+    return readDocContext().subject;
+  }
+  function evaluateEdmsTriage(ctxArg) {
+    if (!globalThis.GW_HCCG_TRIAGE) return null;
+    const ctx = ctxArg || readDocContext();
+    return globalThis.GW_HCCG_TRIAGE.evaluateText(ctx.subject, T, {
+      metaText: ctx.metaText,
+      requireSubject: true,
+    });
   }
   let emailWaiter = null;
   function requestEmailFromEdms() {
@@ -644,13 +789,22 @@
     if (e.key === 'Escape') {
       if (panel.classList.contains('open')) setPanelOpen(false);
       const eb = shadow.querySelector('.email-back');
-      if (eb) eb.remove();
+      if (eb) {
+        const x = eb.querySelector('.em-x');
+        if (x) x.click(); else eb.remove();
+      }
     } else if (e.altKey && e.shiftKey && (e.key === 'E' || e.key === 'e')) {
       e.preventDefault();
       requestEmailFromEdms();
     }
   });
   shadow.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest('.ptab');
+    if (tabBtn && tabBtn.dataset.tab) {
+      panelTab = tabBtn.dataset.tab;
+      renderLists();
+      return;
+    }
     if (e.target.closest('.gw-email-here')) {
       requestEmailFromEdms();
       return;
@@ -661,8 +815,16 @@
     }
     const b = e.target.closest('.tpl');
     if (!b) return;
-    const t = T[Number(b.dataset.i)];
-    if (!t || !C.length) return;
+    const isRv = b.dataset.rvI !== undefined;
+    const t = isRv ? reviewItems[Number(b.dataset.rvI)] : T[Number(b.dataset.i)];
+    if (!t) return;
+    if (!C.length) {
+      panel.classList.remove('open');
+      fab.setAttribute('aria-expanded', 'false');
+      openFix({ field: 'cls', msg: '還沒設定檔號，請先到「⚙ 我的設定」填寫常用分類號' });
+      say('⚠ 還沒設定檔號（已開啟「⚙ 我的設定」並框出檔號欄位）', true, 0);
+      return;
+    }
     const cls = (shadow.querySelector('input[name=cls]:checked') || {}).value || C[0].cls;
     const c = C.find((x) => x.cls === cls) || C[0];
     panel.classList.remove('open');
@@ -674,23 +836,25 @@
       say(`⚠ ${fix.msg}（已開啟「⚙ 我的設定」並框出那一格）`, true, 0);
       return;
     }
-    const redNow = !!(globalThis.GW_HCCG_TRIAGE && globalThis.GW_HCCG_TRIAGE.evaluateText(readSubjectHint(), T).blockAutoSend);
+    const triageNow = evaluateEdmsTriage();
+    const redNow = !!(triageNow && triageNow.blockAutoSend);
     const autoSend = redNow ? false : $('.auto').checked;
-    if (!redNow) { try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ } }
-    run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
+    // 「自動傳送」的記憶只給擬辦範本且非紅旗／未缺主旨用；會辦／核稿意見預設不勾，紅旗也不改動主辦設定
+    if (!isRv && !redNow) {
+      savedSignAutoSend = autoSend;
+      try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ }
+    }
+    run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], reviewKind: isRv ? (t.kind || '') : '', label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
   });
-  // 「自動傳送」依縣市預設（新竹市預設不勾，他縣市預設打勾），紅旗公文一律鎖定不勾
+  // 「自動傳送」依縣市預設（新竹市預設不勾，他縣市預設打勾），紅旗或尚未讀到主旨一律鎖定不勾
   try {
     chrome.storage.local.get('signAutoSend').then((r) => {
-      const hccg = globalThis.GW_HCCG || null;
-      const redNow = !!(globalThis.GW_HCCG_TRIAGE && globalThis.GW_HCCG_TRIAGE.evaluateText(readSubjectHint(), T).blockAutoSend);
-      if (redNow) { $('.auto').checked = false; $('.auto').disabled = true; }
-      else if (hccg && hccg.defaultAutoSend === false) { $('.auto').checked = r.signAutoSend === true; }
-      else { $('.auto').checked = r.signAutoSend !== false; }
+      savedSignAutoSend = (hccgCfg && hccgCfg.defaultAutoSend === false) ? (r.signAutoSend === true) : (r.signAutoSend !== false);
+      syncAutoCheckbox();
     });
   } catch (e) {
-    const hccg = globalThis.GW_HCCG || null;
-    $('.auto').checked = !(hccg && hccg.defaultAutoSend === false);
+    savedSignAutoSend = !(hccgCfg && hccgCfg.defaultAutoSend === false);
+    syncAutoCheckbox();
   }
 
   // 監聽「檔號設定」視窗一鍵存入的請求
@@ -723,6 +887,7 @@
         uiButtons: prev && prev.uiButtons ? prev.uiButtons : undefined,
         emailGroups: prev && Array.isArray(prev.emailGroups) ? prev.emailGroups : undefined,
         allowDecisionSend: !!(prev && prev.allowDecisionSend),
+        reviewTemplates: (prev && prev.reviewTemplates) || undefined,
         classes: baseClasses,
         templates: (prev && Array.isArray(prev.templates) && prev.templates.length) ? prev.templates : defTpls,
         updatedAt: new Date().toISOString(),
@@ -901,6 +1066,15 @@
     return false;
   }
   let closeEditorTimer = 0;
+  let archiveSubmitting = false;
+  let activeBatchDocNo = '';
+  let lastArchiveDoneTs = 0;
+  function syncBatchDocHint(st) {
+    activeBatchDocNo = (st && st.active && st.current) ? String(st.current) : '';
+  }
+  try {
+    chrome.storage.local.get('archiveBatch', (r) => syncBatchDocHint(r && r.archiveBatch));
+  } catch (e) { /* ignore */ }
   function cancelCloseEditor() {
     if (closeEditorTimer) { clearTimeout(closeEditorTimer); closeEditorTimer = 0; }
   }
@@ -912,12 +1086,13 @@
       return;
     }
     archiving = true;
+    archiveSubmitting = false;
     archiveReadySince = 0;
     hideGuide(false);
     hideArchiveGuide(false);
     archiveBtn.disabled = true;
     archiveText.textContent = '歸檔中…';
-    const docNo = docNoOverride || pageDocNo();
+    const docNo = docNoOverride || pageDocNo() || activeBatchDocNo;
     jobDocNo = docNo;
     say(`歸檔中${docNo ? '：' + docNo : ''}（存查歸檔 → 檔管人員）…`, false, 0);
     clickAllowed = true;
@@ -941,7 +1116,9 @@
   }
   try {
     chrome.storage.onChanged.addListener((ch, area) => {
-      if (area === 'local' && ch.pendingArchive && ch.pendingArchive.newValue) {
+      if (area !== 'local') return;
+      if (ch.archiveBatch) syncBatchDocHint(ch.archiveBatch.newValue);
+      if (ch.pendingArchive && ch.pendingArchive.newValue) {
         archiveReadySince = 0;
         cancelCloseEditor();
         tryArchive();
@@ -949,7 +1126,25 @@
     });
   } catch (e) { /* ignore */ }
   window.addEventListener('message', (ev) => {
-    if (ev.source === window && ev.data && ev.data.type === 'GW_ARCHIVE_ASK') say(ev.data.msg, false, 0);
+    if (ev.source !== window || !ev.data) return;
+    if (ev.data.type === 'GW_ARCHIVE_ASK') say(ev.data.msg, false, 0);
+    else if (ev.data.type === 'GW_ARCHIVE_SUBMITTING') {
+      archiveSubmitting = true;
+      const docNo = jobDocNo || pageDocNo() || activeBatchDocNo;
+      if (docNo) {
+        try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_SUBMITTING', docNo }); } catch (e) { /* ignore */ }
+      }
+    } else if (ev.data.type === 'GW_ARCHIVE_CANCELLED') {
+      archiveSubmitting = false;
+      try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_CLEAR_SUBMITTED' }); } catch (e) { /* ignore */ }
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (!archiveSubmitting) return;
+    const docNo = jobDocNo || pageDocNo() || activeBatchDocNo;
+    if (docNo) {
+      try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_EDITOR_LEFT', docNo }); } catch (e) { /* ignore */ }
+    }
   });
   // 頁面要求「真人點擊」確定：只在擴充功能自己啟動的歸檔工作進行中、且每次工作只准一次
   window.addEventListener('message', async (ev) => {
@@ -966,27 +1161,55 @@
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || ev.data.type !== 'GW_ARCHIVE_DONE') return;
     archiving = false;
+    archiveSubmitting = false;
+    lastArchiveDoneTs = Date.now();
     archiveBtn.disabled = false;
     archiveText.textContent = '一鍵歸檔';
     const msg = ev.data.ok
       ? '✓ 已送出存查歸檔（檔管人員）。公文系統清單重新整理後，這份會從決行公文消失。'
       : `✗ 歸檔沒有完成：${ev.data.msg}`;
     say(msg, !ev.data.ok, ev.data.ok ? 12000 : 0, ev.data.ok ? null : [...diagActions({ place: 'archive', msg: ev.data.msg }), WISH_ACTION]);
-    try { chrome.storage.local.set({ lastArchive: { docNo: jobDocNo || pageDocNo(), ok: !!ev.data.ok, msg, ts: Date.now() } }); } catch (e) { /* ignore */ }
-    if (ev.data.ok) { bumpStat('archive'); closeEditorSoon(); }
+    try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_CLEAR_SUBMITTED' }); } catch (e) { /* ignore */ }
+    try { chrome.storage.local.set({ lastArchive: { docNo: jobDocNo || pageDocNo() || activeBatchDocNo, ok: !!ev.data.ok, msg, ts: lastArchiveDoneTs } }); } catch (e) { /* ignore */ }
+    if (ev.data.ok) { bumpStat('archive'); closeEditorSoon('archive'); }
   });
   setInterval(tryArchive, 1000);
 
   // 自動送出成功後關掉公文製作視窗（使用者 2026-11-06 要求）：只關公文系統開出來的彈出視窗（名稱 EDMS_Frame），
-  // 自己在分頁開的不關；等 2.5 秒讓結果訊息看得到、清單那一列先收到結果
-  function closeEditorSoon() {
+  // 自己在分頁開的不關；等 2.2 秒讓結果訊息看得到、清單那一列先收到結果；若已有下一筆批次歸檔啟動、或「傳送歸檔」選單仍在（可能還在簽章）則絕不誤關
+  function closeEditorSoon(kind = '') {
     if (window.name !== 'EDMS_Frame' && !window.opener) return;
     cancelCloseEditor();
-    closeEditorTimer = setTimeout(() => {
+    const doneTs = lastArchiveDoneTs;
+    let tries = 0;
+    const attempt = async () => {
       closeEditorTimer = 0;
       if (archiving || running) return;
+      try {
+        const r = await chrome.storage.local.get('pendingArchive');
+        if (r && r.pendingArchive && Number(r.pendingArchive.ts) > doneTs) return;
+      } catch (e) { /* ignore */ }
+      if (kind === 'archive' && hasArchiveMenu()) {
+        if (++tries < 20) closeEditorTimer = setTimeout(attempt, 1000);
+        return;
+      }
       try { chrome.runtime.sendMessage({ type: 'GW_CLOSE_EDITOR' }); } catch (e) { try { window.close(); } catch (e2) { /* ignore */ } }
-    }, 2200);
+    };
+    closeEditorTimer = setTimeout(attempt, 2200);
+  }
+
+  // 若剛按完歸檔確定後公文系統把本視窗導回空白首頁（無「傳送歸檔」按鈕），通知背景這份已離開編輯頁
+  function notifyIfBlankAfterSubmit() {
+    setTimeout(async () => {
+      if (archiving || running || hasArchiveMenu()) return;
+      try {
+        const r = await chrome.storage.local.get('archiveSubmitted');
+        const sub = r && r.archiveSubmitted;
+        if (sub && sub.docNo && !sub.closed && Date.now() - Number(sub.ts || 0) < MAX_AGE) {
+          chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_EDITOR_LEFT', docNo: sub.docNo });
+        }
+      } catch (e) { /* ignore */ }
+    }, 1500);
   }
 
   let modeObs = null;
@@ -1005,6 +1228,7 @@
     }
     tryPending();
     tryArchive();
+    notifyIfBlankAfterSubmit();
   }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();

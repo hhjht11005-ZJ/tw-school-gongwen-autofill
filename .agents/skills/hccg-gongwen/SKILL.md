@@ -18,24 +18,28 @@ description: >-
   - Uses `ctl00_MainContent_RadToolBar_Editor`, `.contentFormat`, `.RadMenu[id]`
 - **School website (NSS / New SiteServer)**: `https://*.hc.edu.tw/nss/*`
   - Uses shared `extension/nss.js` + `extension/panel.js` + `extension/bridge-main.js`
+  - Always recommend department announcement pages (e.g. `/nss/s/main/p/staff1`), not the homepage (`/nss/s/main/p/index`).
+- **Upstream sync**: Merged up to `cagoooo/tw-school-gongwen-autofill` `v1.9.84` (keeps `isEdmsSender` matching both `tycg` and `hccg`).
 
 ## Repository & County Isolation Rules
 
 - Register Hsinchu City in `tools/counties.json` under `hccg` (`filePrefix: "hccg-"`, `hosts: ["hc.edu.tw", "hccg.gov.tw"]`).
 - Place Hsinchu-specific extension code in `extension/hccg-*.js`:
-  - `extension/hccg-config.js`: domains, `defaultAutoSend: false`, 4 fixed routine templates.
-  - `extension/hccg-triage.js`: pure local red/yellow/green triage engine and row badge UI.
+  - `extension/hccg-config.js`: domains, `defaultAutoSend: false`, 4 fixed routine templates, share guide (warns NOT to attach `.bat` in Gmail — use school NAS, Google Drive link, or LINE).
+  - `extension/hccg-triage.js`: pure local red/yellow/green triage engine and row badge UI (conservative green rules requiring explicit low-risk terms, expanded red flags including `不適任`/`留職停薪`/`性別事件`/`通報`/`查明`/`限期`/`群聚`/`線上填寫`/`上傳`, and `requireSubject: true` lock).
 - Place Hsinchu tests in `test/hsinchu-*.js` and docs in `docs/HSINCHU-*.md`.
 - Keep Hsinchu `content_scripts` in separate manifest blocks with only `hc.edu.tw` / `hccg.gov.tw` matches so `tools/county_pack.py check` continues to strip them cleanly for the Taoyuan baseline build.
+- Keep `extension/` (excluding `vendor/`) free of `桃園` text while keeping truthful MIT author attribution.
 - Do **not** add unregistered `new Error(...)` strings in `odis.js`, `edms-main.js`, or `nss.js` without adding a matching error code in `extension/diag.js` (`test/diag-copy.js` checks every error string).
 
 ## Non-Negotiable Safety & Privacy Invariants
 
 1. **Pure local execution**: Never send document content, subjects, PDFs, or settings to external servers or AI APIs.
 2. **Never touch credentials**: Never read, store, or autofill 自然人憑證 PIN codes or system passwords.
-3. **Red-flag lock & safe defaults**:
+3. **Red-flag & unreadable-subject lock & safe defaults**:
    - `defaultAutoSend` stays `false` for Hsinchu City (Level 2 prefill-then-review).
-   - Red-flag documents (`finance`, `infosec`, `hr_legal`, `report`, `urgent_secret`) MUST override green rules and lock `autoSend = false` without overwriting `signAutoSend`.
+   - Red-flag documents (`finance`, `infosec`, `hr_legal`, `health_safety`, `report_deadline`, `urgent_secret`) MUST override green rules and lock `autoSend = false` without overwriting `signAutoSend`.
+   - `extension/edms.js` uses `readDocContext()` to scan subject, `速別` (`最速件`), and `密等` (only selected `<option>` in `<select>` and non-hidden `<input>` values), and locks `autoSend = false` whenever red-flagged OR subject is unreadable (`requireSubject: true`).
    - School news autofill never auto-clicks publish/save; batch archive modal opens with all items unchecked.
 4. **Zero real data in git**: Never commit real document numbers, school-specific private URLs, real names, emails, or screenshots. Use fake doc numbers (e.g. `1159900001`) and placeholder names (`王小明`).
 5. **Minimal permissions**: Keep `manifest.json` `permissions` strictly at `["storage", "downloads", "debugger", "nativeMessaging"]`.

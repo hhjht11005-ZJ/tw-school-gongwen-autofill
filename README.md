@@ -20,7 +20,8 @@
 | 資源 | 連結 |
 |---|---|
 | 🛒 **Chrome 線上應用程式商店**（桃園各校開箱即用） | https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe |
-| 🎬 **5 步驟完整使用教學影片（YouTube）** | https://youtu.be/HjLUcOu5ylQ |
+| 🎬 **第一集：5 步驟完整使用教學（YouTube）** | https://youtu.be/HjLUcOu5ylQ |
+| 🎬 **第二集：六個更省時的新功能（YouTube）** | https://youtu.be/OOhAHfDaQBc |
 | 🧪 **免安裝線上互動練習場**（先在模擬環境練手感） | 專案內 `docs/simulator/index.html`（直接用瀏覽器開啟） |
 | 🗺️ **外縣市公文系統改造實戰手冊** | [docs/ADAPTATION-GUIDE.md](docs/ADAPTATION-GUIDE.md) |
 | 💬 **問題回報與功能許願池** | [GitHub Issues](https://github.com/cagoooo/tw-school-gongwen-autofill/issues) ｜ [阿凱老師許願池](https://cagoooo.github.io/Akai/wish/) |
@@ -44,8 +45,9 @@
 ### 1. 主辦公文一鍵簽辦・受會／會核快速會辦（組長＋六處室主任全支援）
 - **一鍵角色範例**：內建 **5 位組長**（資訊、教學、生教、事務、輔導）與 **6 位處室主任**（教務、學務、總務、輔導、人事、會計）去識別化設定範例，也可匯出／匯入 `.json` 設定檔讓校內同事一鍵套用。
 - **純本機關鍵字推薦範本**：依公文主旨關鍵字自動標出最可能用到的擬辦範本。
-- **公文編輯器自動填入**：自動新增便簽、設定檔號與案次號（遇 `306 分類號未立案` 自動互試 `01 ↔ 1` 並提示一鍵存入設定）、選決行層級、寫入擬辦與活動 `{活動}` `{時間}` 變數、設定平行會辦。
+- **公文編輯器自動填入**：自動新增便簽、設定檔號與案次號（遇 `306 分類號未立案` 立即停下，不重複存檔，並提示可能的案次號 `01`／`1` 寫法與一鍵存入設定）、選決行層級、寫入擬辦與活動 `{活動}` `{時間}` 變數、設定平行會辦。
 - **處室主任流程支援**：受會／會核分頁提供紫色 `✍ 會辦` 快速意見選單；`核稿` 預設支援自動傳送、`決行` 採選配開關（預設關閉）、`退回` 永遠禁止自動送出。
+- **會辦／核稿意見可以自己設定**：設定頁「我的會辦／核稿意見」分會辦、核稿兩組，可改、可刪、可加；啟用後紫色選單只顯示這一區，不和擬辦範本混在一起；套用處室主任範例時意見也放這裡，不會換掉擬辦範本，沒設定過的老師維持原本選單，自動傳送一樣預設不勾。
 
 ### 2. 決行存查一鍵歸檔 ＋ 批次歸檔核對
 - **單筆一鍵歸檔**：決行存查公文自動切換藍色 `🗄 歸檔` 按鈕，送交檔管人員。
@@ -61,6 +63,7 @@
 - **開會通知單與寬字距解析**：支援一般函文、寬字距「主　旨：」與開會通知單完整欄位分段，並自動擷取附件 PDF 裡的報名 QR Code 網址。
 - **附檔語意命名過 AA**：自動從公文「附件」欄與 PDF 附件第 1～2 頁辨識真實標題，避開會被無障礙檢測退件的 `附件1`／`附件2`，另附一鍵快選標籤與 `↑／↓` 排序。
 - **其他校網也能用**：提供 **`〈/〉複製無障礙 HTML`** 與 **`📋 複製內文`**，直接貼到任何縣市校網編輯器皆符合無障礙格式（`<ol class="list-unstyled">`、不放裸網址、正確 `title`、Email 不加連結）。
+- **活動過期提醒**：公文裡的活動或報名日期已經過了，面板會先提醒確認還要不要公告。
 - **絕不自動按儲存／發布**：自動填完表單後交由老師核對畫面，確認無誤再由本人按下「儲存／發布」。
 
 ### 4. 純本機轉寄 Email・Google 日曆・行政小工具
@@ -105,6 +108,8 @@ flowchart LR
 |---|---|---|
 | 桃園市 | 本專案 | 阿凱老師 |
 | 高雄市 | [高雄版（feat/kaohsiung）](https://github.com/sj115566/tw-school-gongwen-autofill/tree/feat/kaohsiung) | [@sj115566](https://github.com/sj115566) |
+| 臺南市 | [臺南版・SPEED30 簽辦與批次歸檔（tn-school-gongwen-autofill）](https://github.com/imshikar/tn-school-gongwen-autofill) | [@imshikar](https://github.com/imshikar) |
+| 臺南市 | [臺南版・公文與教育公告送校網（tainan）](https://github.com/IceGGininder/tw-school-gongwen-autofill/tree/tainan) | [@IceGGininder](https://github.com/IceGGininder) |
 
 > 其他縣市的版本由該維護者開發與發布，本專案沒有實測，安裝與使用問題請洽該版本的維護者。改好自己縣市的版本後，歡迎開 Issue 告訴我們，我們會把連結加上來。
 
@@ -129,7 +134,7 @@ flowchart LR
 ### 一般老師（桃園市各校）
 1. 前往 [Chrome 線上應用程式商店頁面](https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe) 點「加到 Chrome」
 2. 點瀏覽器右上角「🧩 拼圖」圖示，將本擴充功能「📌 釘選」到工具列
-3. 首次安裝會自動打開「⚙ 我的設定」，點選角色一鍵範例（或直接看紅底「▶ 教學影片」），填好檔號與貴校首頁網址按「💾 儲存並套用」即可開工
+3. 首次安裝會自動打開「⚙ 我的設定」，點選角色一鍵範例（或直接看紅底「▶ 教學影片」），填好檔號與貴校網址（XOOPS 校網貼首頁，NSS 校網貼處室公告頁）按「💾 儲存並套用」即可開工
 
 ### 開發者／外縣市老師本機載入
 ```bash
@@ -146,28 +151,17 @@ git clone https://github.com/cagoooo/tw-school-gongwen-autofill.git
 
 ## 🛠️ 本地開發與自動化測試
 
-前置需求：Node.js 18+、Python 3.10+（選用 Playwright 跑真實 Chromium 驗證）。
+前置需求：Node.js 24（或 20.19+、22.13+）、Python 3.10+（選用 Playwright 跑真實 Chromium 驗證）。
 
 ```bash
 # 安裝開發與測試相依套件
 npm install
 
-# 1. 單元測試（公文 PDF 解析規則、WCAG 無障礙檢查、附件命名）
-node test/unit.js
+# 1. 一般測試一次跑完（公文解析、無障礙檢查、簽辦、批次歸檔、NSS 校網、設定頁）
+python test/run-all.py
 
-# 2. 進階功能測試（附件首頁標題辨識、轉寄過濾、日曆解析、主任流程）
-node test/peer-features.js
-
-# 3. 通用版預設值與去識別化驗證
-node test/edition-defaults.js
-
-# 4. 公文清單按鈕與簽辦選單回歸測試
-node test/odis-signmenu-close.js extension/odis.js
-node test/odis-sign-late.js extension/odis.js
-
-# 5. 真實 Chromium 載入擴充功能與完整 UI/UX 測試（需安裝 playwright）
-python test/load-in-chromium.py extension
-python test/ux-v48-chromium.py
+# 2. 連真實 Chromium 一起驗證（需安裝 playwright）
+python test/run-all.py --all
 ```
 
 ### 用自己學校的公文 PDF 測試解析結果（不會進版控）

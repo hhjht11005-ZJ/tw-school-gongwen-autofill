@@ -69,6 +69,7 @@ async function main() {
       '轉知學生比賽並請限期填報名冊',
       '【最速件】轉知校園活動公告',
       '密件：請查照本案公文',
+      '函復貴校洽詢事項如說明',
     ];
     for (const subj of redCases) {
       const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
@@ -79,7 +80,7 @@ async function main() {
   });
 
   await test('非紅非綠的一般公文判為黃燈', () => {
-    const r = TRIAGE.evaluate({ subject: '函復貴校洽詢事項如說明', templates: tpls });
+    const r = TRIAGE.evaluate({ subject: '檢送本市教育網路中心業務會議紀錄，請查照', templates: tpls });
     assert.strictEqual(r.level, 'yellow');
     assert.strictEqual(r.blockAutoSend, false);
     assert.strictEqual(r.rec, null);
@@ -143,7 +144,7 @@ async function main() {
           <td><input type="image" id="UltraWebTab1__ctl0_FKI_GRID1_ctl05_ibtnSIGN" onclick="javascript:EDMS_Open_File('y')"></td>
           <td><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl05_FKI_GDOC_SHOW1" onclick="javascript:js_clsGDOC.EDOCWinOpen('1159900003','999999999U');">1159900003</a><a id="UltraWebTab1__ctl0_FKI_GRID1_ctl05_hlGDOC_PK"></a></td>
           <td>範例學校</td>
-          <td>函復貴校洽詢事項如說明</td>
+          <td>檢送本市教育網路中心業務會議紀錄，請查照</td>
           <td>115/12/20</td><td>115/12/31</td><td>待辦</td>
         </tr>
       </table>`;
@@ -167,7 +168,7 @@ async function main() {
         },
         onChanged: { addListener() {} },
       },
-      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.72' }) },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
     };
     W1.eval(readExt('edition.js'));
     W1.eval(readExt('hccg-config.js'));
@@ -247,6 +248,143 @@ async function main() {
     assert.ok(!/(?<!\r)\n/.test(ps1), 'update-hccg.ps1 不可含單獨 LF 換行');
     assert.ok(ps1.includes('-Recurse -File'), 'update-hccg.ps1 應逐檔複製避免 PowerShell 5.1 巢狀嵌套');
     assert.ok(!ps1.includes("Copy-Item -Path (Join-Path $src '*')"), 'update-hccg.ps1 不可使用會造成嵌套的資料夾 Copy-Item');
+  });
+
+  await test('阿凱老師回饋的誤亮綠燈案例與高風險實務主旨均不可亮綠燈', () => {
+    const mustBeRed = [
+      '有關貴校教師疑似不適任情事，請依規定辦理',
+      '流感群聚案件，請落實健康監測並立即通報衛生單位',
+      '請各校於12月30日前完成線上填寫，逕上傳成果',
+      '有關貴校教師申請育嬰留職停薪一案',
+      '有關校園疑似性別事件處理程序，請查明見復',
+      '請於115年12月20日前查明並函復辦理情形',
+      '有關貴校疑似校園霸凌事件，請依規定啟動調查',
+      '有關學生校安通報後續追蹤，請於3日內回報',
+      '請各校盤點資訊財產並於月底前繳交報廢清冊',
+      '檢送本市資通安全維護計畫稽核缺失改善表，請限期改善',
+      '有關家長陳情課後照顧班退費爭議，請查處見復',
+    ];
+    for (const subj of mustBeRed) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.notStrictEqual(r.level, 'green', `${subj} 絕不可亮綠燈`);
+      assert.strictEqual(r.level, 'red', `${subj} 應為紅燈，實際 ${r.level}`);
+      assert.strictEqual(r.blockAutoSend, true, `${subj} 應鎖定自動傳送`);
+      assert.strictEqual(r.rec, null);
+    }
+    const mustBeYellow = [
+      '函轉教育部修正○○辦法，請轉知所屬知悉',
+      '檢送115年度校務發展計畫核定本，請查照辦理',
+      '檢送本市國民中小學學區異動公告',
+      '有關貴校教師課務安排疑義，請卓處',
+    ];
+    for (const subj of mustBeYellow) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'yellow', `${subj} 應為黃燈（不可誤亮綠燈），實際 ${r.level}`);
+      assert.strictEqual(r.blockAutoSend, false);
+      assert.strictEqual(r.rec, null);
+    }
+    const missing = TRIAGE.evaluateText('', tpls, { requireSubject: true });
+    assert.strictEqual(missing.blockAutoSend, true, '缺主旨且 requireSubject=true 應鎖定自動傳送');
+    assert.strictEqual(missing.missingSubject, true);
+    const missingUrgent = TRIAGE.evaluateText('', tpls, { metaText: '最速件', requireSubject: true });
+    assert.strictEqual(missingUrgent.level, 'red', '缺主旨但速別欄有最速件仍應直接判紅');
+    assert.strictEqual(missingUrgent.blockAutoSend, true);
+    assert.strictEqual(missingUrgent.missingSubject, false);
+  });
+
+  await test('edms.hccg.gov.tw 模擬編輯器：速別最速件／密等密／未選取 option 不誤鎖／讀不到主旨鎖定', async () => {
+    const runEdmsScenario = async (bodyHtml) => {
+      const dom = new JSDOM(`<!doctype html><body>${bodyHtml}</body>`, {
+        runScripts: 'outside-only',
+        pretendToBeVisual: true,
+        url: 'https://edms.hccg.gov.tw/DocEditorHome',
+      });
+      const W = dom.window;
+      let root = null;
+      const origAttach = W.Element.prototype.attachShadow;
+      W.Element.prototype.attachShadow = function (o) { root = origAttach.call(this, o); return root; };
+      const posted = [];
+      const store = {
+        signAutoSend: true,
+        gwConfig: { ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] },
+      };
+      W.addEventListener('message', (ev) => {
+        if (ev.data && ev.data.type === 'GW_SIGN_FILL') posted.push(ev.data.job);
+      });
+      W.chrome = {
+        storage: {
+          local: {
+            get: (k, cb) => {
+              const o = {};
+              for (const x of [].concat(k)) if (x in store) o[x] = store[x];
+              if (cb) cb(o);
+              return Promise.resolve(o);
+            },
+            set: (v) => { Object.assign(store, v); return Promise.resolve(); },
+            remove: () => Promise.resolve(),
+          },
+          onChanged: { addListener() {} },
+        },
+        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+      };
+      W.eval(readExt('edition.js'));
+      W.eval(readExt('hccg-config.js'));
+      W.eval(readExt('hccg-triage.js'));
+      W.eval(readExt('sign-templates.js'));
+      W.GW_APPLY_CONFIG({ ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] });
+      W.eval(readExt('edms.js'));
+      await sleep(120);
+      const autoCb = root.querySelector('.auto');
+      const listHtml = root.querySelector('.list').innerHTML;
+      const stateBeforeClick = { checked: autoCb.checked, disabled: autoCb.disabled, listHtml };
+      const tplBtn = root.querySelector('.tpl[data-i="0"]');
+      if (tplBtn) tplBtn.click();
+      await sleep(40);
+      return { stateBeforeClick, job: posted[0], store };
+    };
+
+    // (1) 速別欄為最速件、主旨不含最速件
+    const s1 = await runEdmsScenario('<div>速別：最速件</div><div>主旨：辦理教師AI增能研習工作坊</div>');
+    assert.strictEqual(s1.stateBeforeClick.checked, false, '速別最速件應強制不勾自動傳送');
+    assert.strictEqual(s1.stateBeforeClick.disabled, true, '速別最速件應停用自動傳送框');
+    assert.ok(s1.stateBeforeClick.listHtml.includes('紅旗公文'), '速別最速件應顯示紅旗警示');
+    assert.strictEqual(s1.job.autoSend, false, '速別最速件送出的 autoSend 必為 false');
+    assert.strictEqual(s1.store.signAutoSend, true, '速別最速件不可覆寫使用者 signAutoSend');
+
+    // (2) 密等欄為「密」、主旨不含密件
+    const s2 = await runEdmsScenario('<div>密等及解密條件或保密期限：密</div><div>主旨：辦理教師AI增能研習工作坊</div>');
+    assert.strictEqual(s2.stateBeforeClick.checked, false, '密等為密應強制不勾自動傳送');
+    assert.strictEqual(s2.stateBeforeClick.disabled, true, '密等為密應停用自動傳送框');
+    assert.strictEqual(s2.job.autoSend, false, '密等為密送出的 autoSend 必為 false');
+    assert.strictEqual(s2.store.signAutoSend, true, '密等為密不可覆寫使用者 signAutoSend');
+
+    // (3) <select> 選中普通件，未選中 option 含最速件 → 不可誤鎖
+    const s3 = await runEdmsScenario('<div><select id="ddlSpeed"><option selected>普通件</option><option>最速件</option></select></div><div>主旨：辦理教師AI增能研習工作坊</div>');
+    assert.strictEqual(s3.stateBeforeClick.disabled, false, '未選取的最速件 option 不可誤鎖');
+    assert.strictEqual(s3.stateBeforeClick.checked, true, '未誤鎖時應恢復使用者已存偏好 true');
+    assert.strictEqual(s3.job.autoSend, true);
+
+    // (4) 完全讀不到主旨 → 先鎖定自動傳送
+    const s4 = await runEdmsScenario('<div>公文編輯器載入中，尚無主旨內容</div>');
+    assert.strictEqual(s4.stateBeforeClick.checked, false, '讀不到主旨應強制不勾自動傳送');
+    assert.strictEqual(s4.stateBeforeClick.disabled, true, '讀不到主旨應停用自動傳送框');
+    assert.ok(s4.stateBeforeClick.listHtml.includes('尚未讀到公文主旨'), '應提示尚未讀到公文主旨');
+    assert.strictEqual(s4.job.autoSend, false, '讀不到主旨送出的 autoSend 必為 false');
+    assert.strictEqual(s4.store.signAutoSend, true, '讀不到主旨不可覆寫使用者 signAutoSend');
+  });
+
+  await test('background.js isEdmsSender、options.js isNssHome 與分享文案 Gmail 提醒均正確', () => {
+    assert.ok(/function isEdmsSender[\s\S]{0,200}edms\\\.\(\?:tycg\|hccg\)\\\.gov\\\.tw/.test(bgSrc), 'isEdmsSender 應同時放行 tycg 與 hccg EDMS');
+    const isNssHomeCode = optSrc.match(/function isNssHome\(u\)[\s\S]*?\n  \}/)[0];
+    const isNssHome = new Function(`${isNssHomeCode}; return isNssHome;`)();
+    assert.strictEqual(isNssHome('https://www.demo.hc.edu.tw/nss/s/main/p/index'), true, '應辨識 NSS 首頁');
+    assert.strictEqual(isNssHome('https://www.demo.hc.edu.tw/nss/s/main/p/staff1'), false, '處室公告頁不應誤判為首頁');
+    const guide = HCCG.buildShareGuide({ createUrl: 'https://www.demo.hc.edu.tw/nss/s/main/p/staff1', version: 'v1.9.84' });
+    assert.ok(guide.includes('Gmail') && guide.includes('.bat'), 'buildShareGuide 應提醒勿用 Gmail 夾帶 .bat');
+    assert.ok(guide.includes('/nss/s/main/p/staff1'), 'buildShareGuide 應建議處室公告頁網址');
+    const docMd = fs.readFileSync(path.join(ROOT, 'docs', 'HSINCHU-INSTALL.md'), 'utf8');
+    assert.ok(docMd.includes('Gmail') && docMd.includes('封鎖 `.bat`'), 'HSINCHU-INSTALL.md 應提醒 Gmail 會封鎖 .bat');
+    assert.ok(docMd.includes('/nss/s/main/p/staff1'), 'HSINCHU-INSTALL.md 應示範處室公告頁網址');
   });
 
   await test('extension/ 內所有介面與說明檔（不含 vendor/）皆無「桃園」殘留', () => {

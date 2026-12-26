@@ -98,6 +98,136 @@ function runVerticalSplitGuard() {
   };
 }
 
+function runDecisionGateGuard() {
+  const dom = new JSDOM('<body></body>', { runScripts: 'outside-only' });
+  dom.window.eval(fs.readFileSync(target, 'utf8'));
+  const chk = dom.window.__gwCheckSendSign;
+  return {
+    offBlocks: !!chk('決行', '', { allowDecisionSend: false, level: '第二層決行' }, '第二層決行'),
+    l2Allows: chk('決行', '', { allowDecisionSend: true, level: '第二層決行' }, '第二層決行') === '',
+    l1Blocks: /不是「第二層決行」/.test(chk('決行', '', { allowDecisionSend: true, level: '第一層決行' }, '第一層決行')),
+    pageL1Blocks: /不是「第二層決行」/.test(chk('決行', '', { allowDecisionSend: true, level: '第二層決行' }, '第一層決行')),
+    coReviewBlocks: /會辦意見/.test(chk('決行', '', { allowDecisionSend: true, level: '第二層決行', reviewKind: 'co' }, '第二層決行')),
+    sendDocBlocks: /誤發文/.test(chk('決行並發文', '', { allowDecisionSend: true, level: '第二層決行' }, '第二層決行')),
+    returnBlocks: /退回/.test(chk('退回承辦人', '王小明', { allowDecisionSend: true, level: '第二層決行' }, '第二層決行')),
+  };
+}
+
+async function runCoUnitsExactMatch() {
+  const dom = new JSDOM('<body><div class="textButtonMode">會辦單位</div><iframe id="coFrame"></iframe></body>', { runScripts: 'outside-only' });
+  const w = dom.window;
+  w.Element.prototype.getClientRects = function () { return [{ width: 1, height: 1 }]; };
+  const fd = w.frames[0].document;
+  fd.body.innerHTML = '<div id="RadTreeView_Unit"></div><table class="RadGrid"><tbody><tr class="rgRow"><td>人事室王小明</td></tr></tbody></table><input type="radio" id="rdoParallel"><button id="ribSelect"></button><button id="RadButtonOK"></button>';
+  w.frames[0].Element.prototype.getClientRects = function () { return [{ width: 1, height: 1 }]; };
+  const selected = [];
+  const mkNode = (text, children = []) => ({
+    get_text: () => text,
+    get_expanded: () => true,
+    expand: () => {},
+    select: () => { selected.push(text); },
+    get_nodes: () => ({ get_count: () => children.length, getItem: (i) => children[i] }),
+  });
+  const chPerson = mkNode('王大明');
+  const nHr = mkNode('人事室', [chPerson]);
+  const nAc = mkNode('會計室', [mkNode('王大明')]);
+  const allNodes = [nHr, chPerson, nAc, nAc.get_nodes().getItem(0)];
+  w.frames[0].$find = (id) => {
+    if (id === 'RadTreeView_Unit') return { get_allNodes: () => allNodes };
+    if (id === 'ribSelect') return { click: () => {
+      const tr = fd.createElement('tr');
+      tr.className = 'rgRow';
+      tr.innerHTML = '<td>' + selected[selected.length - 1] + '</td>';
+      fd.querySelector('.RadGrid tbody').appendChild(tr);
+    } };
+    if (id === 'RadButtonOK') return { click: () => { fd.getElementById('RadTreeView_Unit').remove(); } };
+    return null;
+  };
+  w.eval(fs.readFileSync(target, 'utf8'));
+  await w.__gwSetCoUnits([{ unit: '人事室', parent: '' }]);
+  return selected;
+}
+
+// 回歸測試（2026-12-26 實機案例）：按下「確定」後 localhost:61161 憑證簽章小窗還開著（或 RadWindow 還在 PostBack）時，
+// 就算 iframe 裡的 rtbcPIN_CODE 先消失，也絕不可提前判定歸檔成功並關閉公文製作視窗！
+async function runArchiveWaitForSigning() {
+  const dom = new JSDOM(`<body>
+    <div class="RadMenu" id="menu"></div>
+    <div class="RadWindow" id="rwSend"><iframe id="sendFrame"></iframe></div>
+  </body>`, { runScripts: 'outside-only' });
+  const w = dom.window;
+  const d = w.document;
+  w.Element.prototype.getClientRects = function () {
+    return this.style && this.style.display === 'none' ? [] : [{ width: 100, height: 40 }];
+  };
+  let menuActive = true;
+  const sendItem = { get_visible: () => menuActive, get_enabled: () => menuActive, click: () => {} };
+  w.$find = () => ({ findItemByText: (t) => (t === '傳送歸檔' ? sendItem : null) });
+
+  const rw = d.getElementById('rwSend');
+  const iframe = d.getElementById('sendFrame');
+  const fw = iframe.contentWindow;
+  const fd = iframe.contentDocument;
+  fw.Element.prototype.getClientRects = function () {
+    return this.style && this.style.display === 'none' ? [] : [{ width: 80, height: 24 }];
+  };
+  fw.$find = () => ({});
+  fd.body.innerHTML = `
+    <input id="rcbcEVN_NAME_Input" value="存查歸檔">
+    <input id="rcbcUSER_NAME_Input" value="檔管人員">
+    <input id="rtbcPIN_CODE" value="******">
+    <button id="RadButtonOK" type="button">確定</button>
+  `;
+  const okBtn = fd.getElementById('RadButtonOK');
+  d.elementFromPoint = () => iframe;
+  fd.elementFromPoint = () => okBtn;
+  const fakePopup = { closed: false };
+  fw.open = () => fakePopup;
+  // 模擬按下「確定」後公文系統立刻開 localhost:61161 並把 iframe 裡的 rtbcPIN_CODE 藏起來（或 PostBack 重載）
+  okBtn.addEventListener('click', () => {
+    fw.open('http://localhost:61161/popupForm');
+    fd.getElementById('rtbcPIN_CODE').style.display = 'none';
+  });
+  // 模擬背景 trustedClick 真的點擊 #RadButtonOK
+  w.addEventListener('message', (ev) => {
+    if (ev.data && ev.data.type === 'GW_TRUSTED_CLICK') {
+      okBtn.click();
+      w.dispatchEvent(new w.MessageEvent('message', { source: w, data: { type: 'GW_TRUSTED_CLICK_RESULT', ok: true } }));
+    }
+  });
+  w.eval(fs.readFileSync(target, 'utf8'));
+
+  let done = false;
+  let err = null;
+  const p = new Promise((resolve) => {
+    w.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.type === 'GW_ARCHIVE_DONE') {
+        if (ev.data.ok) done = true;
+        else err = ev.data.msg || 'failed';
+        resolve();
+      }
+    });
+  });
+  w.dispatchEvent(new w.MessageEvent('message', { source: w, data: { type: 'GW_ARCHIVE', docNo: '1150007851' } }));
+  await new Promise((r) => setTimeout(r, 3400));
+  const prematureWhilePopupOpen = done;
+
+  // 1) 關掉 localhost:61161 簽章小窗，但 RadWindow 仍開著 → 仍不可判定完成
+  fakePopup.closed = true;
+  await new Promise((r) => setTimeout(r, 900));
+  const prematureWhileDialogOpen = done;
+
+  // 2) RadWindow 關閉，但頁面上「傳送歸檔」選單還在（表示編輯器尚未完成送出轉空白頁）→ 仍不可判定完成
+  rw.style.display = 'none';
+  await new Promise((r) => setTimeout(r, 900));
+  const prematureWhileMenuStillOn = done;
+
+  // 3) 真正歸檔完成：頁面切為空白首頁（「傳送歸檔」選單消失）→ 此時才應順利完成！
+  menuActive = false;
+  await Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
+  return { prematureWhilePopupOpen, prematureWhileDialogOpen, prematureWhileMenuStillOn, done, err };
+}
+
 (async () => {
   const results = [];
   for (const when of ['save', 'send']) {
@@ -118,6 +248,19 @@ function runVerticalSplitGuard() {
   const vs = runVerticalSplitGuard();
   const okVs = vs.beforeNull && vs.afterFileId === 'prom_fileNo' && vs.afterDecId === 'prom_decisivenss' && vs.keep === '5年';
   results.push(`${okVs ? '通過' : '失敗'}：垂直分割檢視隱藏 DocPromptArea 時仍可辨識已開啟的檔號／決行層級按鈕並讀取保存年限${okVs ? '' : '\n      ' + JSON.stringify(vs)}`);
+
+  const dg = runDecisionGateGuard();
+  const okDg = dg.offBlocks && dg.l2Allows && dg.l1Blocks && dg.pageL1Blocks && dg.coReviewBlocks && dg.sendDocBlocks && dg.returnBlocks;
+  results.push(`${okDg ? '通過' : '失敗'}：自動決行安全閘門嚴格核對第二層決行，會辦意見／第一層／決行並發文／退回一律攔截${okDg ? '' : '\n      ' + JSON.stringify(dg)}`);
+
+  const coSel = await runCoUnitsExactMatch();
+  const okCo = coSel.length === 1 && coSel[0] === '人事室';
+  results.push(`${okCo ? '通過' : '失敗'}：已選清單有「人事室王小明」時，仍會正確加入「人事室」不被子字串誤跳過${okCo ? '' : '\n      ' + JSON.stringify(coSel)}`);
+
+  const archWait = await runArchiveWaitForSigning();
+  const okArch = !archWait.prematureWhilePopupOpen && !archWait.prematureWhileDialogOpen
+    && !archWait.prematureWhileMenuStillOn && archWait.done && !archWait.err;
+  results.push(`${okArch ? '通過' : '失敗'}：歸檔按確定後，憑證簽章小窗／傳送框／傳送歸檔選單未結束前絕不提前判定成功${okArch ? '' : '\n      ' + JSON.stringify(archWait)}`);
 
   console.log(target + '\n  ' + results.join('\n  '));
   process.exit(results.every((x) => x.startsWith('通過')) ? 0 : 1);
