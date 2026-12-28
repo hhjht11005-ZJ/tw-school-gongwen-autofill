@@ -11,7 +11,7 @@
     { id: 'infosec', label: '含資安稽核／個資事件', re: /資安事件|資安稽核|資安健檢|弱點掃描|滲透測試|個資外洩|個人資料保護|個資法|資通安全|資安演練|通報應變|演練缺失|社交工程演練|帳密外洩|駭客|勒索/ },
     { id: 'hr_legal', label: '含人事／不適任／性平／法規爭議', re: /不適任|留職停薪|解聘|停聘|不續聘|資遣|退休|敘薪|兼職|兼課|借調|代理教師甄選|教評會|性平|性別事件|性別平等教育法|性侵害|性騷擾|性霸凌|兒少保護|家暴|體罰|不當管教|霸凌事件|疑似霸凌|校安事件|校安通報|獎懲|考核|考績|申誡|記過|嘉獎|記功|懲處|議處|處分|申訴|訴願|陳情|訴訟|國賠|監察|議會|質詢|政風|廉政|查核|查明|查復|查處|調查|稽催|逾期|退文|展期|糾正|缺失|列管|切結|具結/ },
     { id: 'health_safety', label: '含疫情／通報／安全應變', re: /群聚|通報|傳染病|法定傳染病|衛生單位|衛生局|停課|停班|流感|腸病毒|登革熱|確診|食安|食物中毒|疑似中毒|校安|緊急應變|災損|災害通報|溺水|交通事故|事故調查/ },
-    { id: 'report_deadline', label: '含強制填報／限期／上傳／評鑑訪視', re: /填報|回報|彙整|繳交|清冊|名冊|核報|查填|調查表|檢核表|線上填|填寫|上傳|逕傳|送交|報府|報局|函報|函復|見復|限期|日前完成|前完成|前報|前送|前填|請於.{0,14}(?:前|內)|訪視|評鑑|視導|督學|考評|抽查/ },
+    { id: 'report_deadline', label: '含強制填報／限期／上傳／評鑑訪視', re: /填報|回報|彙整|繳交|清冊|名冊|核報|查填|調查表|檢核表|線上填|填寫|上傳|逕傳|送交|報府|報局|函報|函復|見復|限期|(?:日)?前完成(?!(?:線上|上網)?報名)|前報(?!名)|前送|前填|請於.{0,14}(?:前|內)(?![^，。；]{0,20}(?<!提|填|回|核|函|通)報名)|訪視|評鑑|視導|督學|考評|抽查/ },
     { id: 'urgent_secret', label: '密件或最速件', re: /最速件|絕對機密|極機密|機密|密件/ },
   ];
 
@@ -24,11 +24,47 @@
 
   const compact = (s) => String(s || '').replace(/\s+/g, '');
 
-  function cleanRowText(tr) {
+  function findAgencyColIndex(tr) {
+    if (!tr || !tr.closest) return -1;
+    const tbl = tr.closest('table');
+    if (!tbl || !tbl.rows) return -1;
+    const re = /來文機關|發文機關|目前單位|主辦單位/;
+    for (let r = 0; r < tbl.rows.length; r++) {
+      const row = tbl.rows[r];
+      if (!row || row === tr || !row.cells) continue;
+      const isHeader = row.querySelector && !!row.querySelector('th');
+      let matchIdx = -1;
+      for (let c = 0; c < row.cells.length; c++) {
+        const txt = compact(row.cells[c].textContent || '');
+        if (re.test(txt)) { matchIdx = c; break; }
+      }
+      if (matchIdx >= 0) return matchIdx;
+      if (isHeader) return -1;
+    }
+    return -1;
+  }
+
+  function cleanRowText(tr, agency = '', subject = '') {
     if (!tr || !tr.cloneNode) return '';
     try {
       const clone = tr.cloneNode(true);
       clone.querySelectorAll('.gw-btns, .gw-msg, .gw-triage-pill').forEach((n) => n.remove());
+      const ai = findAgencyColIndex(tr);
+      if (ai >= 0 && clone.cells && clone.cells[ai]) {
+        clone.cells[ai].remove();
+      } else if (agency && clone.cells) {
+        const targetAgency = compact(agency);
+        const subjCompact = compact(subject);
+        if (targetAgency) {
+          for (const cell of [...clone.cells]) {
+            const cellTxt = compact(cell.textContent || '');
+            if (cellTxt === targetAgency && (!subjCompact || cellTxt !== subjCompact)) {
+              cell.remove();
+              break;
+            }
+          }
+        }
+      }
       return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
     } catch (e) {
       return '';
@@ -104,7 +140,7 @@
 
   function evaluateRow(tr, meta, templates) {
     const m = meta || {};
-    const rowText = cleanRowText(tr);
+    const rowText = cleanRowText(tr, m.agency || '', m.subject || '');
     return evaluate({
       subject: m.subject || '',
       agency: m.agency || '',

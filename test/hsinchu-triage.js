@@ -404,6 +404,137 @@ async function main() {
     assert.deepStrictEqual(hits, [], `仍含「桃園」的檔案：${hits.join(', ')}`);
   });
 
+  await test('edms.hccg.gov.tw 從清單帶入 pendingSign（tryPending）會再檢查紅旗與缺主旨', async () => {
+    const runPendingScenario = async (docNo, bodyHtml) => {
+      const dom = new JSDOM(`<!doctype html><body>${bodyHtml}</body>`, {
+        runScripts: 'outside-only',
+        pretendToBeVisual: true,
+        url: 'https://edms.hccg.gov.tw/DocEditorHome',
+      });
+      const W = dom.window;
+      let root = null;
+      const origAttach = W.Element.prototype.attachShadow;
+      W.Element.prototype.attachShadow = function (o) { root = origAttach.call(this, o); return root; };
+      const posted = [];
+      const store = {
+        signAutoSend: true,
+        gwConfig: { ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] },
+        pendingSign: {
+          docNo,
+          ts: Date.now(),
+          label: '來文知悉，轉知校內教師，公告校網',
+          text: '擬：來文知悉，轉知校內教師，公告校網',
+          level: '第二層決行',
+          fileClass: '019',
+          caseNo: '01',
+          autoSend: true,
+        },
+      };
+      W.addEventListener('message', (ev) => {
+        if (ev.data && ev.data.type === 'GW_SIGN_FILL') posted.push(ev.data.job);
+      });
+      W.chrome = {
+        storage: {
+          local: {
+            get: (k, cb) => {
+              const o = {};
+              for (const x of [].concat(k)) if (x in store) o[x] = store[x];
+              if (cb) cb(o);
+              return Promise.resolve(o);
+            },
+            set: (v) => { Object.assign(store, v); return Promise.resolve(); },
+            remove: (k) => { for (const x of [].concat(k)) delete store[x]; return Promise.resolve(); },
+          },
+          onChanged: { addListener() {} },
+        },
+        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+      };
+      W.eval(readExt('edition.js'));
+      W.eval(readExt('hccg-config.js'));
+      W.eval(readExt('hccg-triage.js'));
+      W.eval(readExt('sign-templates.js'));
+      W.GW_APPLY_CONFIG({ ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] });
+      W.eval(readExt('edms.js'));
+      await sleep(160);
+      const toastText = root.querySelector('.toast-msg').textContent;
+      const autoCb = root.querySelector('.auto');
+      return { job: posted[0], toastText, autoChecked: autoCb.checked, autoDisabled: autoCb.disabled, store };
+    };
+
+    const p1 = await runPendingScenario('1159900010', '<div>文號1159900010</div><div>速別：最速件</div><div>主旨：辦理教師AI增能研習工作坊</div>');
+    assert.ok(p1.job, '應送出 GW_SIGN_FILL');
+    assert.strictEqual(p1.job.autoSend, false, '清單帶入但編輯頁為最速件時應降級 autoSend=false');
+    assert.ok(p1.toastText.includes('已強制取消自動傳送'), `應提示已強制取消自動傳送，實際：${p1.toastText}`);
+    assert.strictEqual(p1.autoDisabled, true);
+    assert.strictEqual(p1.store.signAutoSend, true, '不可覆寫使用者原本的 signAutoSend');
+
+    const p2 = await runPendingScenario('1159900011', '<div>文號1159900011</div><div>密等及解密條件或保密期限：密</div><div>主旨：辦理教師AI增能研習工作坊</div>');
+    assert.ok(p2.job, '應送出 GW_SIGN_FILL');
+    assert.strictEqual(p2.job.autoSend, false, '清單帶入但編輯頁密等為密時應降級 autoSend=false');
+    assert.ok(p2.toastText.includes('已強制取消自動傳送'));
+
+    const p3 = await runPendingScenario('1159900012', '<div>文號1159900012</div><div>編輯器內容載入中</div>');
+    assert.ok(p3.job, '應送出 GW_SIGN_FILL');
+    assert.strictEqual(p3.job.autoSend, false, '清單帶入但編輯頁讀不到主旨時應降級 autoSend=false');
+    assert.ok(p3.toastText.includes('尚未讀到公文主旨'), `應提示尚未讀到公文主旨，實際：${p3.toastText}`);
+
+    const p4 = await runPendingScenario('1159900013', '<div>文號1159900013</div><div>速別：普通件</div><div>主旨：辦理教師AI增能研習工作坊</div>');
+    assert.ok(p4.job, '應送出 GW_SIGN_FILL');
+    assert.strictEqual(p4.job.autoSend, true, '普通件且綠燈主旨應保留使用者勾選的 autoSend=true');
+  });
+
+  await test('「…前報名」與「…前完成報名」不誤亮紅燈，真報府／提報名冊／回報仍為紅燈', () => {
+    const shouldBeGreen = [
+      '檢送「AI教學應用增能研習」實施計畫，請轉知教師於1月5日前報名',
+      '辦理115年度教師數位學習工作坊，請於12月20日前至全國教師在職進修網線上報名',
+      '轉知本市學生創客競賽報名簡章，請鼓勵學生於1月10日前完成報名',
+      '轉知全國學生美術比賽，請於3月15日前完成線上報名',
+    ];
+    for (const subj of shouldBeGreen) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'green', `${subj} 應為綠燈，實際 ${r.level}（${r.reasons.join('、')}）`);
+      assert.strictEqual(r.blockAutoSend, false);
+    }
+
+    const shouldBeRed = [
+      '請各校於1月5日前報府備查',
+      '請各校於1月5日前提報名冊',
+      '轉知教師AI研習，請於1月5日前報名並回報參加人數',
+    ];
+    for (const subj of shouldBeRed) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'red', `${subj} 應為紅燈，實際 ${r.level}`);
+      assert.strictEqual(r.blockAutoSend, true);
+    }
+  });
+
+  await test('evaluateRow 排除來文機關欄不誤亮紅燈，但主旨紅旗與處理狀態最速件仍判紅', () => {
+    const makeRow = (agency, subject, status = '待辦') => {
+      const dom = new JSDOM(`<!doctype html><body><table>
+        <tr><th></th><th>公文文號</th><th>來文機關</th><th>主旨</th><th>處理狀態</th></tr>
+        <tr id="target"><td></td><td>1159900099</td><td>${agency}</td><td>${subject}</td><td>${status}</td></tr>
+      </table></body>`);
+      return dom.window.document.getElementById('target');
+    };
+
+    const g1 = TRIAGE.evaluateRow(makeRow('新竹市衛生局', '檢送反毒宣導海報，歡迎推廣'), { agency: '新竹市衛生局', subject: '檢送反毒宣導海報，歡迎推廣' }, tpls);
+    assert.strictEqual(g1.level, 'green', `衛生局宣導應為綠燈，實際 ${g1.level}（${g1.reasons.join('、')}）`);
+
+    const g2 = TRIAGE.evaluateRow(makeRow('新竹市政府主計處', '檢送本府網路系統停機維護通知，請查照'), { agency: '新竹市政府主計處', subject: '檢送本府網路系統停機維護通知，請查照' }, tpls);
+    assert.strictEqual(g2.level, 'green', `主計處停機維護應為綠燈，實際 ${g2.level}（${g2.reasons.join('、')}）`);
+
+    const g3 = TRIAGE.evaluateRow(makeRow('新竹市政府政風處', '轉知廉潔宣導短片，歡迎推廣'), { agency: '新竹市政府政風處', subject: '轉知廉潔宣導短片，歡迎推廣' }, tpls);
+    assert.strictEqual(g3.level, 'green', `政風處宣導短片應為綠燈，實際 ${g3.level}（${g3.reasons.join('、')}）`);
+
+    const r1 = TRIAGE.evaluateRow(makeRow('新竹市衛生局', '流感群聚案件，請落實健康監測並立即通報衛生單位'), { agency: '新竹市衛生局', subject: '流感群聚案件，請落實健康監測並立即通報衛生單位' }, tpls);
+    assert.strictEqual(r1.level, 'red', '主旨含群聚／通報仍應為紅燈');
+    assert.strictEqual(r1.blockAutoSend, true);
+
+    const r2 = TRIAGE.evaluateRow(makeRow('範例教育局', '辦理教師AI增能研習工作坊', '最速件 待辦'), { agency: '範例教育局', subject: '辦理教師AI增能研習工作坊' }, tpls);
+    assert.strictEqual(r2.level, 'red', '非機關欄位（處理狀態）含最速件仍應為紅燈');
+    assert.strictEqual(r2.blockAutoSend, true);
+  });
+
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
 }

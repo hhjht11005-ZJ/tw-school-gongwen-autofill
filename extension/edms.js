@@ -911,11 +911,31 @@
   let signSending = false; // 這次簽辦要自動傳送：允許代按一次「確定」
   let jobDocNo = ''; // 送出後畫面會變成空白首頁、讀不到文號，所以開工時先記下來
   let jobLabel = ''; // 出錯時要告訴設定頁是哪一個範本
+  let jobBlockedNotice = ''; // 進入編輯頁後二次檢查紅旗／缺主旨取消自動傳送時的提示
   function openFix(fix) {
     try { chrome.runtime.sendMessage({ type: 'GW_OPEN_OPTIONS', fix }); } catch (e) { /* 擴充功能剛更新 */ }
   }
-  function run(job) {
+  function enforceEdmsAutoSendGuard(job) {
+    const safeJob = { ...job };
+    if (!safeJob.autoSend) return { job: safeJob, blockedNotice: '' };
+    const triage = evaluateEdmsTriage();
+    if (triage && triage.blockAutoSend) {
+      safeJob.autoSend = false;
+      renderLists();
+      const blockedNotice = triage.missingSubject
+        ? '🔒 尚未讀到公文主旨，已安全取消自動傳送；'
+        : `🛑 偵測到紅旗公文（${triage.reasons.join('、')}），已強制取消自動傳送；`;
+      return { job: safeJob, blockedNotice };
+    }
+    return { job: safeJob, blockedNotice: '' };
+  }
+  function run(job, blockedNoticeArg) {
     if (running) return;
+    const guarded = blockedNoticeArg === undefined
+      ? enforceEdmsAutoSendGuard(job)
+      : { job: { ...job }, blockedNotice: blockedNoticeArg };
+    job = guarded.job;
+    jobBlockedNotice = guarded.blockedNotice || '';
     running = true;
     hideGuide(false);
     jobLabel = job.label || '';
@@ -926,7 +946,7 @@
     }
     // 安全護欄：不再寫入重載後盲目自動補存的 pendingSendOnly（避免存檔異常重載時連撞公文系統後端）
     try { chrome.storage.local.remove('pendingSendOnly'); } catch (e) { /* ignore */ }
-    say(job.sendOnly ? '便簽已存檔，接著自動傳送…' : `填入中：${job.label}（檔號 ${job.fileClass}/${job.caseNo}、${job.level}）${job.autoSend ? '，填好後自動傳送' : ''}…`, false, 0);
+    say(job.sendOnly ? `${jobBlockedNotice}便簽已存檔，接著自動傳送…` : `${jobBlockedNotice}填入中：${job.label}（檔號 ${job.fileClass}/${job.caseNo}、${job.level}）${job.autoSend ? '，填好後自動傳送' : ''}…`, false, 0);
     window.postMessage({ type: 'GW_SIGN_FILL', job }, '*');
   }
   // 針對不同卡關點給各校組長聽得懂的「原因＋下一步怎麼做」指引與快速救援按鈕
@@ -962,13 +982,17 @@
     clickAllowed = false;
     try { chrome.storage.local.remove('pendingSendOnly'); } catch (e) { /* ignore */ }
     const stoppedAt = ev.data.steps.includes('內容') ? '傳送' : ['便簽', '檔號', '決行層級', '內容', '會辦單位'][ev.data.steps.length] || '';
-    const msg = ev.data.ok
+    const baseMsg = ev.data.ok
       ? ev.data.steps.includes('傳送')
         ? `✓ 已填好便簽並送出（${ev.data.msg}）。`
         : (ev.data.steps.includes('會辦單位')
         ? '✓ 已填好便簽：檔號、決行層級、內容、會辦單位（設定會辦時公文系統已自動存成草稿，尚未傳送）。請檢查內容，有改再按「儲存」，最後自己按「傳送」。'
         : '✓ 已填好便簽：檔號、決行層級、內容。請檢查後自己按「儲存」與「傳送」。')
       : `✗ 自動${ev.data.steps.includes('內容') ? '傳送' : '填入'}停在「${stoppedAt}」：${ev.data.msg}（已完成：${ev.data.steps.join('、') || '無'}）`;
+    const msg = (ev.data.ok && !ev.data.steps.includes('傳送') && jobBlockedNotice)
+      ? `${jobBlockedNotice}${baseMsg}`
+      : baseMsg;
+    jobBlockedNotice = '';
     // 是設定填錯造成的：直接打開「我的設定」停在那一格
     const fix = !ev.data.ok && ev.data.fix;
     if (fix) openFix({ ...fix, tpl: jobLabel });
@@ -1050,7 +1074,8 @@
       const no = pageDocNo();
       if (!no || no !== job.docNo) return; // 還在載入別份公文
       await chrome.storage.local.remove('pendingSign');
-      run(job);
+      const guarded = enforceEdmsAutoSendGuard(job);
+      run(guarded.job, guarded.blockedNotice);
     } catch (e) { /* 擴充功能剛更新 */ } finally { checking = false; }
   }
   try { chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.pendingSign && ch.pendingSign.newValue) tryPending(); }); } catch (e) { /* ignore */ }
