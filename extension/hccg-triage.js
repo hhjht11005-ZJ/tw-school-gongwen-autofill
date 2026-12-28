@@ -8,12 +8,15 @@
 
   const RED_FLAG_RULES = [
     { id: 'finance', label: '含經費／採購／核銷', re: /經費|預算|補助|核銷|請款|撥款|採購|招標|決標|驗收|契約|合約|動支|發票|領據|概算|決算|結報|標案|議價|估價|財產|報廢|盤點|出納|會計|主計|收支|退費|代收代辦/ },
-    { id: 'infosec', label: '含資安稽核／個資事件', re: /資安事件|資安稽核|資安健檢|弱點掃描|滲透測試|個資外洩|個人資料保護|個資法|資通安全|資安演練|通報應變|演練缺失|社交工程演練|帳密外洩|駭客|勒索/ },
-    { id: 'hr_legal', label: '含人事／不適任／性平／法規爭議', re: /不適任|留職停薪|解聘|停聘|不續聘|資遣|退休|敘薪|兼職|兼課|借調|代理教師甄選|教評會|性平|性別事件|性別平等教育法|性侵害|性騷擾|性霸凌|兒少保護|家暴|體罰|不當管教|霸凌事件|疑似霸凌|校安事件|校安通報|獎懲|考核|考績|申誡|記過|嘉獎|記功|懲處|議處|處分|申訴|訴願|陳情|訴訟|國賠|監察|議會|質詢|政風|廉政|查核|查明|查復|查處|調查|稽催|逾期|退文|展期|糾正|缺失|列管|切結|具結/ },
+    { id: 'infosec', label: '含資安稽核／個資／網安異動', re: /資安事件|資安稽核|資安健檢|弱點掃描|滲透測試|個資外洩|個人資料保護|個資法|資通安全|資安演練|通報應變|演練缺失|社交工程演練|帳密外洩|駭客|勒索|防火牆|系統移轉|主機移轉|配合測試|DNS異動|IP異動|帳號異動|密碼重設/ },
+    { id: 'hr_legal', label: '含人事／不適任／性平／法規爭議', re: /不適任|留職停薪|解聘|停聘|不續聘|資遣|退休|敘薪|敘獎|兼職|兼課|借調|代理教師甄選|教評會|性平|性別事件|性別平等教育法|性侵害|性騷擾|性霸凌|兒少保護|家暴|體罰|不當管教|霸凌事件|疑似霸凌|校安事件|校安通報|獎懲|考核|考績|申誡|記過|嘉獎|記功|懲處|議處|處分|申訴|訴願|陳情|訴訟|國賠|監察|議會|質詢|政風|廉政|查核|查明|查復|查處|調查|稽催|逾期|退文|展期|糾正|缺失|列管|切結|具結/ },
     { id: 'health_safety', label: '含疫情／通報／安全應變', re: /群聚|通報|傳染病|法定傳染病|衛生單位|衛生局|停課|停班|流感|腸病毒|登革熱|確診|食安|食物中毒|疑似中毒|校安|緊急應變|災損|災害通報|溺水|交通事故|事故調查/ },
-    { id: 'report_deadline', label: '含強制填報／限期／上傳／評鑑訪視', re: /填報|回報|彙整|繳交|清冊|名冊|核報|查填|調查表|檢核表|線上填|填寫|上傳|逕傳|送交|報府|報局|函報|函復|見復|限期|(?:日)?前完成(?!(?:線上|上網)?報名)|前報(?!名)|前送|前填|請於.{0,14}(?:前|內)(?![^，。；]{0,20}(?<!提|填|回|核|函|通)報名)|訪視|評鑑|視導|督學|考評|抽查/ },
-    { id: 'urgent_secret', label: '密件或最速件', re: /最速件|絕對機密|極機密|機密|密件/ },
+    { id: 'report_deadline', label: '含強制填報／限期／派員／交辦／補正／評鑑', re: /填報|回報|彙整|繳交|清冊|名冊|核報|查填|調查表|檢核表|線上填|填寫|上傳|逕傳|送交|報府|報局|函報|函復|見復|限期|依限|補正|請修正|請更正|退請修正|派員|薦派|指派|遴薦|務必參加|務必出席|務必配合|提供場地|借用場地|擔任講師|擔任評審|擔任監試|監試人員|推薦.{0,6}(?:參加|參與|人選|名單|教師|學生|人員|代表)|文到.{0,6}日內|(?:日)?前完成(?!(?:線上|上網)?報名)|前報(?!名)|前送|前填|請(?:貴校|各校|各單位|所屬)?於.{0,14}(?:前|內)(?![^，。；]{0,20}(?<!提|填|回|核|函|通)報名)|訪視|評鑑|視導|督學|考評|抽查/ },
+    { id: 'urgent_secret', label: '密件或最速件／特別件', re: /最速件|特別件|絕對機密|極機密|機密|密件/ },
   ];
+
+  // 非紅旗但含「修正案／落實／依規辦理／錄取通知／附帶條件」等須確認語句時，降為黃燈不亮綠燈
+  const GREEN_GUARD_RE = /修正案|規則修正|辦法修正|要點修正|執行情形|落實辦理|請依規定辦理|請依規辦理|依計畫執行|請依計畫|錄取人員|通知錄取|惟.{0,12}(?:請|應|仍|須)/;
 
   const GREEN_RULES = [
     { id: 'teacher_news', subj: /研習|工作坊|增能|講座|座談會|研討會|觀議課|公開授課|共備|教師培訓|在職進修|進修課程/, tplMatch: /轉知.*教師.*校網|轉知.*教師/, reason: '低風險教師研習／工作坊' },
@@ -104,7 +107,19 @@
       };
     }
 
-    // 3. 無紅旗且有讀到主旨時，才評估明確低風險綠燈規則
+    // 3. 反綠燈守門：非紅旗但含須確認語句時，降為黃燈不亮綠燈
+    if (GREEN_GUARD_RE.test(subj)) {
+      return {
+        level: 'yellow',
+        badge: '🟡 一般・請確認',
+        reasons: ['含須確認事項（修正／落實／依規辦理等）'],
+        rec: null,
+        blockAutoSend: false,
+        missingSubject: false,
+      };
+    }
+
+    // 4. 無紅旗、有讀到主旨且未觸發反綠燈守門時，才評估明確低風險綠燈規則
     for (const rule of GREEN_RULES) {
       if (!rule.subj.test(subj)) continue;
       let rec = null;
@@ -127,7 +142,7 @@
       };
     }
 
-    // 4. 其餘為黃燈一般案件
+    // 5. 其餘為黃燈一般案件
     return {
       level: 'yellow',
       badge: '🟡 一般・請確認',
@@ -191,13 +206,17 @@
     doc.head.appendChild(st);
   }
 
-  function decorateRow(doc, wrap, tr, meta, openMenuFn) {
+  function decorateRow(doc, wrap, tr, meta, openMenuFn, opts = {}) {
     if (!doc || !wrap || !tr) return null;
     injectStyle(doc);
     if (wrap.querySelector('.gw-triage-pill')) return null;
 
+    const isReview = !!(opts && opts.isReview);
+    const redOnly = !!(opts && opts.redOnly);
     const templates = root.GW_SIGN_TEMPLATES || [];
-    const res = evaluateRow(tr, meta, templates);
+    const res = evaluateRow(tr, meta, isReview ? [] : templates);
+    if (redOnly && res.level !== 'red') return res;
+
     const pill = doc.createElement('button');
     pill.type = 'button';
     pill.className = `gw-triage-pill ${res.level}`;
@@ -221,7 +240,7 @@
       e.preventDefault();
       e.stopPropagation();
       if (typeof openMenuFn === 'function') {
-        openMenuFn(doc, wrap.querySelector('.gw-btn.sign') || pill, tr, false);
+        openMenuFn(doc, wrap.querySelector('.gw-btn.sign') || pill, tr, isReview);
       }
     });
 
@@ -231,6 +250,7 @@
 
   const api = {
     RED_FLAG_RULES,
+    GREEN_GUARD_RE,
     GREEN_RULES,
     cleanRowText,
     evaluate,

@@ -1692,9 +1692,9 @@
     const docNo = meta.docNo;
     const ready = isReview ? (C.length > 0 || !!(globalThis.GW_CONFIGURED)) : (!!globalThis.GW_CONFIGURED && baseT.length && C.length);
     const hccg = globalThis.GW_HCCG || null;
-    const triage = (!isReview && globalThis.GW_HCCG_TRIAGE) ? globalThis.GW_HCCG_TRIAGE.evaluateRow(tr, meta, T) : null;
+    const triage = globalThis.GW_HCCG_TRIAGE ? globalThis.GW_HCCG_TRIAGE.evaluateRow(tr, meta, isReview ? [] : T) : null;
     const isRed = !!(triage && triage.blockAutoSend);
-    const rec = ready
+    const rec = (ready && !isReview)
       ? (triage ? (triage.level === 'green' ? triage.rec : null) : (globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, meta.subject) : null))
       : null;
     const defaultAuto = !isReview && !isRed && (!hccg || hccg.defaultAutoSend !== false);
@@ -1890,6 +1890,7 @@
       if (mainTab) addSignButton(doc, wrap, tr, false);
       if (mainTab && globalThis.GW_HCCG_TRIAGE) globalThis.GW_HCCG_TRIAGE.decorateRow(doc, wrap, tr, rowMeta(tr), openSignMenu);
       if (reviewTab) addSignButton(doc, wrap, tr, true);
+      if (reviewTab && globalThis.GW_HCCG_TRIAGE) globalThis.GW_HCCG_TRIAGE.decorateRow(doc, wrap, tr, rowMeta(tr), openSignMenu, { isReview: true, redOnly: true });
       if (commitList) addArchiveButton(doc, wrap, tr);
     }
     markDueDates(doc);

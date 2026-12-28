@@ -535,6 +535,183 @@ async function main() {
     assert.strictEqual(r2.blockAutoSend, true);
   });
 
+  await test('高優先漏網防線：派員／網安／敘獎／期限／補正／特別件判紅，修正案／落實／錄取通知降黃燈，推薦書單維持綠燈', () => {
+    const mustBeRed = [
+      '辦理115年度「資安暨個資管理」增能研習，請各校務必派員參加',
+      '召開115年度校舍耐震補強工程工作坊，請派員出席',
+      '檢送115年度國中教育會考監試人員講習研習，請派員參加',
+      '函請貴校協助提供場地辦理115年學生創客競賽',
+      '請貴校派員出席115年度「AI科技增能工作坊」並擔任講師',
+      '請貴校推薦教師參加115年度數位學習種子教師培訓課程',
+      '有關貴校學生參加全國科展獲獎敘獎事宜，請依規定辦理',
+      '檢送「115年度校園網路安全維護通知」，請檢視貴校防火牆規則',
+      '檢送本市校網主機例行維護通知暨系統移轉作業，請配合測試',
+      '有關貴校「學年度行事曆」同意備查，惟部分日期請修正',
+      '請貴校依限於文到3日內補正資料',
+      '請各校於1月15日前完成環境檢核',
+      '【特別件】轉知本市學生創客競賽簡章',
+    ];
+    for (const subj of mustBeRed) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'red', `${subj} 應為紅燈，實際 ${r.level}（${r.reasons.join('、')}）`);
+      assert.strictEqual(r.blockAutoSend, true, `${subj} 應鎖定自動傳送`);
+      assert.strictEqual(r.rec, null);
+    }
+
+    const mustBeYellow = [
+      '轉知115年全中運競賽規則修正案，請依規定辦理',
+      '轉知「校園反霸凌宣導」執行情形，請各校落實辦理',
+      '辦理115年度「新進代理教師」職前研習，請貴校通知錄取人員參加',
+      '有關貴校提報之「資訊設備更新計畫」同意備查，請依計畫執行',
+      '有關貴校「課程計畫」同意備查，惟仍請注意授課時數',
+    ];
+    for (const subj of mustBeYellow) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'yellow', `${subj} 應降為黃燈，實際 ${r.level}（${r.reasons.join('、')}）`);
+      assert.strictEqual(r.blockAutoSend, false);
+      assert.strictEqual(r.rec, null);
+    }
+
+    const booklist = TRIAGE.evaluate({ subject: '轉知「閱讀推廣」推薦書單宣導海報，歡迎推廣', templates: tpls });
+    assert.strictEqual(booklist.level, 'green', `推薦書單宣導海報應維持綠燈，實際 ${booklist.level}（${booklist.reasons.join('、')}）`);
+    assert.strictEqual(booklist.blockAutoSend, false);
+  });
+
+  await test('edms.hccg.gov.tw 速別「特別件」會強制鎖定並降級 pendingSign autoSend', async () => {
+    const dom = new JSDOM('<!doctype html><body><div>文號1159900014</div><div>速別：特別件</div><div>主旨：辦理教師AI增能研習工作坊</div></body>', {
+      runScripts: 'outside-only',
+      pretendToBeVisual: true,
+      url: 'https://edms.hccg.gov.tw/DocEditorHome',
+    });
+    const W = dom.window;
+    let root = null;
+    const origAttach = W.Element.prototype.attachShadow;
+    W.Element.prototype.attachShadow = function (o) { root = origAttach.call(this, o); return root; };
+    const posted = [];
+    const store = {
+      signAutoSend: true,
+      gwConfig: { ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] },
+      pendingSign: {
+        docNo: '1159900014',
+        ts: Date.now(),
+        label: '來文知悉，轉知校內教師，公告校網',
+        text: '擬：來文知悉，轉知校內教師，公告校網',
+        level: '第二層決行',
+        fileClass: '019',
+        caseNo: '01',
+        autoSend: true,
+      },
+    };
+    W.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.type === 'GW_SIGN_FILL') posted.push(ev.data.job);
+    });
+    W.chrome = {
+      storage: {
+        local: {
+          get: (k, cb) => {
+            const o = {};
+            for (const x of [].concat(k)) if (x in store) o[x] = store[x];
+            if (cb) cb(o);
+            return Promise.resolve(o);
+          },
+          set: (v) => { Object.assign(store, v); return Promise.resolve(); },
+          remove: (k) => { for (const x of [].concat(k)) delete store[x]; return Promise.resolve(); },
+        },
+        onChanged: { addListener() {} },
+      },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+    };
+    W.eval(readExt('edition.js'));
+    W.eval(readExt('hccg-config.js'));
+    W.eval(readExt('hccg-triage.js'));
+    W.eval(readExt('sign-templates.js'));
+    W.GW_APPLY_CONFIG({ ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] });
+    W.eval(readExt('edms.js'));
+    await sleep(160);
+    assert.ok(posted[0], '應送出 GW_SIGN_FILL');
+    assert.strictEqual(posted[0].autoSend, false, '特別件應降級 autoSend=false');
+    assert.strictEqual(root.querySelector('.auto').checked, false);
+    assert.strictEqual(root.querySelector('.auto').disabled, true);
+    assert.strictEqual(store.signAutoSend, true, '特別件不可覆寫使用者 signAutoSend');
+  });
+
+  await test('odis.hccg.gov.tw 受會公文（reviewTab）：紅旗列顯示警示並鎖定紫色選單，綠燈列維持乾淨', async () => {
+    const html = `
+      <table><tr>
+        <td id="UltraWebTab1td0" class="UltraWebTab1_0">主辦公文(0)</td>
+        <td id="UltraWebTab1td1" class="UltraWebTab1_20">受會公文(2)</td>
+        <td id="UltraWebTab1td2" class="UltraWebTab1_0">決行公文(0)</td>
+        <td id="UltraWebTab1td3" class="UltraWebTab1_0">會核公文(0)</td>
+      </tr></table>
+      <input type="submit" value="查  詢">
+      <table id="UltraWebTab1__ctl1_FKI_GRID1">
+        <tr><th></th><th>公文文號</th><th>來文機關</th><th>主旨</th><th>收創日期</th><th>限辦日期</th><th>處理狀態</th></tr>
+        <tr id="rev-red">
+          <td><input type="image" id="UltraWebTab1__ctl1_FKI_GRID1_ctl03_ibtnSIGN" onclick="javascript:EDMS_Open_File('rr')"></td>
+          <td><a id="UltraWebTab1__ctl1_FKI_GRID1_ctl03_FKI_GDOC_SHOW1" onclick="javascript:js_clsGDOC.EDOCWinOpen('1159900021','999999999U');">1159900021</a><a id="UltraWebTab1__ctl1_FKI_GRID1_ctl03_hlGDOC_PK"></a></td>
+          <td>範例教育局</td>
+          <td>辦理資訊設備採購與補助經費核銷</td>
+          <td>115/12/20</td><td>115/12/25</td><td>受會中</td>
+        </tr>
+        <tr id="rev-green">
+          <td><input type="image" id="UltraWebTab1__ctl1_FKI_GRID1_ctl04_ibtnSIGN" onclick="javascript:EDMS_Open_File('rg')"></td>
+          <td><a id="UltraWebTab1__ctl1_FKI_GRID1_ctl04_FKI_GDOC_SHOW1" onclick="javascript:js_clsGDOC.EDOCWinOpen('1159900022','999999999U');">1159900022</a><a id="UltraWebTab1__ctl1_FKI_GRID1_ctl04_hlGDOC_PK"></a></td>
+          <td>範例教育局</td>
+          <td>辦理教師AI增能研習工作坊</td>
+          <td>115/12/20</td><td>115/12/31</td><td>受會中</td>
+        </tr>
+      </table>`;
+    const dom = new JSDOM(html, {
+      runScripts: 'outside-only',
+      pretendToBeVisual: true,
+      url: 'https://odis.hccg.gov.tw/USER/USER_LIST_WORK_Support.aspx',
+    });
+    const W = dom.window;
+    Object.defineProperty(W.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+    const store = { signAutoSend: true };
+    W.chrome = {
+      storage: {
+        local: {
+          get: (k, cb) => {
+            const o = {};
+            for (const x of [].concat(k)) if (x in store) o[x] = store[x];
+            if (cb) cb(o);
+            return Promise.resolve(o);
+          },
+          set: (v) => { Object.assign(store, v); return Promise.resolve(); },
+          remove: () => Promise.resolve(),
+        },
+        onChanged: { addListener() {} },
+      },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+    };
+    W.eval(readExt('edition.js'));
+    W.eval(readExt('hccg-config.js'));
+    W.eval(readExt('hccg-triage.js'));
+    W.eval(readExt('sign-templates.js'));
+    W.GW_APPLY_CONFIG({ ...HCCG.preset, classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }] });
+    W.eval(readExt('odis.js'));
+    await sleep(150);
+
+    const d = W.document;
+    assert.ok(d.querySelector('#rev-red .gw-triage-pill.red'), '受會紅旗列應顯示 .gw-triage-pill.red');
+    assert.strictEqual(d.querySelector('#rev-green .gw-triage-pill'), null, '受會非紅旗列應保持乾淨不加標籤');
+
+    d.querySelector('#rev-red .gw-btn.sign').click();
+    await sleep(50);
+    const menu = d.querySelector('.gw-signmenu');
+    assert.ok(menu && menu.querySelector('.gw-red-warn'), '受會紅旗紫色選單應顯示 .gw-red-warn');
+    const cb = menu.querySelector('input[name="gw-auto"]');
+    assert.strictEqual(cb.checked, false, '受會紅旗選單自動傳送必為 false');
+    assert.strictEqual(cb.disabled, true, '受會紅旗選單自動傳送必停用');
+    menu.querySelector('.gw-sm-tpl[data-i="0"]').click();
+    await sleep(50);
+    assert.ok(store.pendingSign, '應寫入 pendingSign');
+    assert.strictEqual(store.pendingSign.docNo, '1159900021');
+    assert.strictEqual(store.pendingSign.autoSend, false, '受會紅旗列寫入的 autoSend 必為 false');
+    assert.strictEqual(store.signAutoSend, true, '不可覆寫使用者原本的 signAutoSend');
+  });
+
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
 }

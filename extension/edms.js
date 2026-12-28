@@ -561,19 +561,22 @@
           if (ms) subject = ms[1].replace(/\s+/g, ' ').trim().slice(0, 240);
         }
         if (!speed && txt) {
-          const mp = txt.match(/速\s*別\s*[：:]\s*(最速件|速件|普通件)/);
-          if (mp && mp[1] === '最速件') speed = '最速件';
+          const mp = txt.match(/速\s*別\s*[：:]\s*(最速件|特別件|速件|普通件)/);
+          if (mp && (mp[1] === '最速件' || mp[1] === '特別件')) speed = mp[1];
         }
         if (!secret && txt) {
           const mc = txt.match(/密\s*等(?:及解密條件(?:或保密期限)?)?\s*[：:]\s*([^\n]{1,30})/);
           if (mc) secret = normalizeSecretLevel(mc[1]);
         }
         if (d.querySelectorAll && (!speed || !secret)) {
-          // <select> 僅檢查目前選取項，避免把未選取的「最速件／密件」option 誤判成紅旗
+          // <select> 僅檢查目前選取項，避免把未選取的「最速件／特別件／密件」option 誤判成紅旗
           for (const sel of d.querySelectorAll('select')) {
             const opt = sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
             const optTxt = String((opt && opt.textContent) || '').trim();
-            if (!speed && optTxt.includes('最速件')) speed = '最速件';
+            if (!speed) {
+              const sm = optTxt.match(/最速件|特別件/);
+              if (sm) speed = sm[0];
+            }
             if (!secret) {
               const idHint = `${sel.id || ''} ${sel.name || ''} ${(sel.getAttribute && sel.getAttribute('aria-label')) || ''}`;
               if (/絕對機密|極機密|機密|密件/.test(optTxt)) {
@@ -586,7 +589,10 @@
           for (const inp of d.querySelectorAll('input:not([type="hidden"])')) {
             const val = String(inp.value || '').trim();
             if (!val) continue;
-            if (!speed && val.includes('最速件')) speed = '最速件';
+            if (!speed) {
+              const sm = val.match(/最速件|特別件/);
+              if (sm) speed = sm[0];
+            }
             if (!secret) {
               const idHint = `${inp.id || ''} ${inp.name || ''} ${(inp.getAttribute && inp.getAttribute('aria-label')) || ''}`;
               if (/絕對機密|極機密|機密|密件/.test(val)) {

@@ -26,7 +26,7 @@ description: >-
 - Register Hsinchu City in `tools/counties.json` under `hccg` (`filePrefix: "hccg-"`, `hosts: ["hc.edu.tw", "hccg.gov.tw"]`).
 - Place Hsinchu-specific extension code in `extension/hccg-*.js`:
   - `extension/hccg-config.js`: domains, `defaultAutoSend: false`, 4 fixed routine templates, share guide (warns NOT to attach `.bat` in Gmail — use school NAS, Google Drive link, or LINE).
-   - `extension/hccg-triage.js`: pure local red/yellow/green triage engine and row badge UI (conservative green rules requiring explicit low-risk terms, expanded red flags including `不適任`/`留職停薪`/`性別事件`/`通報`/`查明`/`限期`/`群聚`/`線上填寫`/`上傳`, excludes the agency column and `…前報名`/`…前完成報名` false positives, and supports `requireSubject: true` lock).
+  - `extension/hccg-triage.js`: pure local red/yellow/green triage engine and row badge UI (two-tier protection: expanded red flags covering `不適任`/`留職停薪`/`性別事件`/`敘獎`/`防火牆`/`系統移轉`/`配合測試`/`派員`/`提供場地`/`補正`/`請修正`/`依限`/`文到日內`/`特別件`, `GREEN_GUARD_RE` downgrading `修正案`/`落實辦理`/`請依規定辦理`/`依計畫執行`/`錄取人員`/`惟…` to yellow, excludes the agency column and `…前報名`/`…前完成報名` false positives, supports `requireSubject: true` lock, and `decorateRow(..., { isReview, redOnly })`).
 - Place Hsinchu tests in `test/hsinchu-*.js` and docs in `docs/HSINCHU-*.md`.
 - Keep Hsinchu `content_scripts` in separate manifest blocks with only `hc.edu.tw` / `hccg.gov.tw` matches so `tools/county_pack.py check` continues to strip them cleanly for the Taoyuan baseline build.
 - Keep `extension/` (excluding `vendor/`) free of `桃園` text while keeping truthful MIT author attribution.
@@ -38,8 +38,8 @@ description: >-
 2. **Never touch credentials**: Never read, store, or autofill 自然人憑證 PIN codes or system passwords.
 3. **Red-flag & unreadable-subject lock & safe defaults**:
    - `defaultAutoSend` stays `false` for Hsinchu City (Level 2 prefill-then-review).
-   - Red-flag documents (`finance`, `infosec`, `hr_legal`, `health_safety`, `report_deadline`, `urgent_secret`) MUST override green rules and lock `autoSend = false` without overwriting `signAutoSend`.
-   - `extension/edms.js` uses `readDocContext()` to scan subject, `速別` (`最速件`), and `密等` (only selected `<option>` in `<select>` and non-hidden `<input>` values), and locks `autoSend = false` whenever red-flagged OR subject is unreadable (`requireSubject: true`), including a secondary `enforceEdmsAutoSendGuard()` check in `tryPending()` / `run()` before executing `pendingSign` from the list.
+   - Red-flag documents (`finance`, `infosec`, `hr_legal`, `health_safety`, `report_deadline`, `urgent_secret`) MUST override green rules and lock `autoSend = false` without overwriting `signAutoSend`, including on `reviewTab` (`odis.js` shows red-only badge and locks the purple menu).
+   - `extension/edms.js` uses `readDocContext()` to scan subject, `速別` (`最速件` / `特別件`), and `密等` (only selected `<option>` in `<select>` and non-hidden `<input>` values), and locks `autoSend = false` whenever red-flagged OR subject is unreadable (`requireSubject: true`), including a secondary `enforceEdmsAutoSendGuard()` check in `tryPending()` / `run()` before executing `pendingSign` from the list.
    - School news autofill never auto-clicks publish/save; batch archive modal opens with all items unchecked.
 4. **Zero real data in git**: Never commit real document numbers, school-specific private URLs, real names, emails, or screenshots. Use fake doc numbers (e.g. `1159900001`) and placeholder names (`王小明`).
 5. **Minimal permissions**: Keep `manifest.json` `permissions` strictly at `["storage", "downloads", "debugger", "nativeMessaging"]`.
