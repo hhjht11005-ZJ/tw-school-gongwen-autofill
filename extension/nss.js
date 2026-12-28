@@ -9,7 +9,8 @@
   // 新竹市各校 NSS 常見「同步顯示至」分類預設清單（面板亦會動態合併頁面現有分類並支援手動輸入各校自訂分類）
   // 榮譽榜僅供手動選取，永遠不會自動猜選。
   const DEFAULT_CATEGORIES = [
-    '最新消息', '研習公告', '轉知訊息', '榮譽榜',
+    '最新消息', '一般公告', '研習公告', '研習訊息', '轉知訊息', '榮譽榜',
+    '學生事務', '獎學金訊息',
     '教務處', '學務處', '總務處', '輔導室',
     '教學組', '註冊組', '設備組', '資訊組',
     '生教組', '衛生組', '體育組', '訓育組',
@@ -17,15 +18,37 @@
   ];
   const CATEGORIES = DEFAULT_CATEGORIES;
 
+  const CATEGORY_SYNONYMS = {
+    '研習公告': ['研習公告', '研習訊息', '教師研習', '研習資訊', '一般公告', '最新消息'],
+    '研習訊息': ['研習訊息', '研習公告', '教師研習', '研習資訊', '一般公告', '最新消息'],
+    '轉知訊息': ['轉知訊息', '轉知公告', '一般公告', '最新消息'],
+    '最新消息': ['最新消息', '一般公告', '校園公告', '行政公告', '公告訊息'],
+    '一般公告': ['一般公告', '最新消息', '校園公告', '行政公告'],
+  };
+
   const norm = (s) => String(s || '').replace(/\s+/g, '').trim();
   const visibleText = (el) => norm(el && (el.innerText || el.textContent || el.value || (el.getAttribute && el.getAttribute('aria-label')) || ''));
+  const isHonorCategory = (s) => /榮譽榜|榮譽事項/.test(norm(s));
+
+  function expandCategoryTargets(category) {
+    const raw = norm(category);
+    if (!raw) return [];
+    const out = [raw];
+    const tail = raw.includes('-') ? raw.split('-').pop().trim() : raw;
+    const syns = CATEGORY_SYNONYMS[raw] || CATEGORY_SYNONYMS[tail] || [];
+    for (const s of syns) {
+      const ns = norm(s);
+      if (ns && !isHonorCategory(ns) && !out.includes(ns)) out.push(ns);
+    }
+    return out;
+  }
 
   function isNssPath(pathname) {
     return /\/nss\//i.test(String(pathname || ''));
   }
 
   // 依關鍵字猜分類候選（優先序）：研習→研習公告，轉知→轉知訊息，其餘→最新消息。
-  // 榮譽榜永遠不自動選（得獎公告由使用者自行確認）。
+  // 榮譽榜／榮譽事項永遠不自動選（得獎公告由使用者自行確認）。
   function guessCategoryCandidates(title, subject) {
     const s = String(title || '') + ' ' + String(subject || '');
     if (/研習|工作坊|講座|增能|培訓|座談|研討/.test(s)) return ['研習公告', '最新消息'];
@@ -33,12 +56,24 @@
     return ['最新消息'];
   }
   function pickCategory(candidates, available) {
-    const avail = (available || []).map(norm);
+    const list = available || [];
+    const avail = list.map(norm);
+    // 第一輪：精準比對（維持既有偏好順序）
     for (const c of candidates || []) {
       const nc = norm(c);
-      if (!nc || nc === '榮譽榜') continue;
+      if (!nc || isHonorCategory(nc)) continue;
       const i = avail.indexOf(nc);
-      if (i >= 0) return available[i];
+      if (i >= 0) return list[i];
+    }
+    // 第二輪：依同義詞與「前綴-分類」尾段對照（仍嚴格跳過榮譽榜／榮譽事項）
+    for (const c of candidates || []) {
+      const nc = norm(c);
+      if (!nc || isHonorCategory(nc)) continue;
+      for (const t of expandCategoryTargets(nc)) {
+        if (isHonorCategory(t)) continue;
+        const i = avail.findIndex((a) => !isHonorCategory(a) && (a === t || a.endsWith('-' + t)));
+        if (i >= 0) return list[i];
+      }
     }
     return '';
   }
@@ -271,19 +306,42 @@
     return n;
   }
 
-  // 找「看得見」的選單項目：opts { loose: 結尾符合（如「訊息公告-最新消息」）, near: 欄位錨點 }
+  function isInMenuContainer(el, trigger) {
+    if (!el) return false;
+    if (trigger && (el === trigger || (trigger.contains && trigger.contains(el)))) return false;
+    if (trigger && trigger.parentElement && trigger.parentElement.contains(el)) return true;
+    let cur = el;
+    for (let i = 0; i < 6 && cur; i++, cur = cur.parentElement) {
+      const role = cur.getAttribute && cur.getAttribute('role');
+      if (role === 'menu' || role === 'listbox' || role === 'menuitem' || role === 'option') return true;
+      if (/dropdown|menu|overlay|popover|select|autocomplete|listbox/i.test(String(cur.className || ''))) return true;
+      const view = cur.ownerDocument && cur.ownerDocument.defaultView;
+      if (view && view.getComputedStyle) {
+        const pos = view.getComputedStyle(cur).position;
+        if (pos === 'fixed' || pos === 'absolute') return true;
+      }
+    }
+    return false;
+  }
+
+  // 找「看得見」的選單項目：opts { loose: 結尾符合（如「訊息公告-最新消息」）, near: 欄位錨點, menuOnly: 僅限下拉／浮層選單內 }
   function findVisibleMenuItem(doc, text, opts) {
     const w = norm(text);
     const loose = !!(opts && opts.loose);
-    const nearRect = opts && opts.near && opts.near.getBoundingClientRect ? opts.near.getBoundingClientRect() : null;
+    const menuOnly = !!(opts && opts.menuOnly);
+    const near = (opts && opts.near) || null;
+    const nearRect = near && near.getBoundingClientRect ? near.getBoundingClientRect() : null;
     const cands = deepAll(doc, '[role="menuitem"], [role="option"], li, [class*="dropdown"] *, [class*="menu"] *, div, span, button, a, label')
       .filter((el) => {
         const t = visibleText(el);
         const match = loose ? (t === w || t.endsWith(w)) : t === w;
-        return match && isVisible(el) && !inNavOrPanel(el);
+        if (!match || !isVisible(el) || inNavOrPanel(el)) return false;
+        if (menuOnly && !isInMenuContainer(el, near)) return false;
+        return true;
       });
     const score = (el) => {
       let n = el.querySelectorAll('*').length * 10 + overlayScore(el);
+      if (isInMenuContainer(el, near)) n -= 120;
       const role = el.getAttribute && el.getAttribute('role');
       if (role === 'menuitem' || role === 'option') n -= 100;
       if (el.tagName === 'LI') n -= 50;
@@ -640,34 +698,45 @@
     return okNow();
   }
 
-  // 分類：點「分類」下拉 → 等選項顯示 → 完整事件點選 → 驗證同步列出現（榮譽榜永不自動勾）
+  // 分類：點「分類」下拉 → 等選項顯示 → 完整事件點選 → 驗證同步列出現（支援同義詞，榮譽榜／榮譽事項永不自動勾）
   async function fillCategory(doc, category, diag) {
     const note = (m) => { if (diag) diag.push('分類：' + m); };
     if (!category) return false;
+    const targets = expandCategoryTargets(category);
     const inDropdown = (el) => !!(el.closest && el.closest('[role="menu"], [role="listbox"], li, ul, [class*="dropdown"], [class*="menu"]'));
-    const rowCount = () => {
+    const rowCountFor = (label) => {
+      const full = norm(label);
+      if (!full) return 0;
+      const tail = full.includes('-') ? full.split('-').pop().trim() : full;
+      const needles = tail && tail !== full ? [full, tail] : [full];
       const trs = deepAll(doc, 'tr').filter((el) => isVisible(el) && !inNavOrPanel(el) &&
-        visibleText(el).includes(norm(category)) && !inDropdown(el)).length;
+        !inDropdown(el) && needles.some((w) => visibleText(el).includes(w))).length;
       const leaves = deepAll(doc, 'td, div, span').filter((el) =>
-        visibleText(el) === norm(category) && isVisible(el) && !inNavOrPanel(el) &&
-        !inDropdown(el) && el.querySelectorAll('*').length === 0).length;
+        isVisible(el) && !inNavOrPanel(el) && !inDropdown(el) &&
+        el.querySelectorAll('*').length === 0 && needles.includes(visibleText(el))).length;
       return trs * 10 + leaves;
     };
-    const before = rowCount();
-    const rowExists = () => rowCount() > before;
-    note('同步列計數（選前）=' + before);
+    const findBestCategoryItem = (trigger) => {
+      for (const t of targets) {
+        const hit = findVisibleMenuItem(doc, t, { loose: true, near: trigger, menuOnly: true });
+        if (hit && !isHonorCategory(visibleText(hit))) return { item: hit, target: t };
+      }
+      return null;
+    };
+    const beforeOrig = rowCountFor(category);
+    note('同步列計數（選前）=' + beforeOrig);
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (rowExists()) { note('同步列已新增（計數=' + rowCount() + '）'); return true; }
-      const alreadyOpen = findVisibleMenuItem(doc, category, { loose: true });
+      if (rowCountFor(category) > beforeOrig) { note('同步列已新增（計數=' + rowCountFor(category) + '）'); return true; }
       const trigger = findButtonByText(doc, ['分類']) ||
         deepAll(doc, 'button, [role="button"], div, span').find((el) =>
           isVisible(el) && !inNavOrPanel(el) && /^分類/.test(visibleText(el)) && visibleText(el).length <= 6);
       if (!trigger) { note('找不到「分類」按鈕'); return false; }
       if (attempt === 0) note('按鈕 ' + describeEl(trigger));
+      const alreadyOpen = findBestCategoryItem(trigger);
       if (!alreadyOpen) realClick(trigger);
-      const item = await waitFor(() => findVisibleMenuItem(doc, category, { loose: true, near: trigger }), 3000);
-      if (!item) {
-        note('第' + (attempt + 1) + '次下拉未見「' + category + '」（可見選單：' + (visibleMenuTexts(doc).join('/') || '無') + '）');
+      const found = alreadyOpen || await waitFor(() => findBestCategoryItem(trigger), 3000);
+      if (!found || !found.item) {
+        note('第' + (attempt + 1) + '次下拉未見「' + targets.join('／') + '」（可見選單：' + (visibleMenuTexts(doc).join('/') || '無') + '）');
         try {
           trigger.focus && trigger.focus();
           const KbEv = (doc.defaultView && doc.defaultView.KeyboardEvent) || KeyboardEvent;
@@ -676,24 +745,31 @@
             await sleep(300);
           }
         } catch (e) { /* ignore */ }
-        if (rowExists()) { note('鍵盤選取成功'); return true; }
+        if (rowCountFor(category) > beforeOrig) { note('鍵盤選取成功'); return true; }
       } else {
-        note('選項 ' + describeEl(item) + '「' + visibleText(item) + '」');
+        const item = found.item;
+        const matchedLabel = visibleText(item);
+        if (found.target !== norm(category)) {
+          note('以同義詞「' + found.target + '」命中「' + matchedLabel + '」');
+        }
+        const beforeMatched = rowCountFor(matchedLabel);
+        const matchedAdded = () => rowCountFor(matchedLabel) > beforeMatched;
+        note('選項 ' + describeEl(item) + '「' + matchedLabel + '」');
         const inner = item.querySelector && item.querySelector('a, button, span, [role="menuitem"], [role="option"]');
         const parent = item.closest && item.closest('li, label, button, [role="menuitem"], [role="option"]');
-        const targets = [inner, item, parent].filter((el, i, arr) => el && arr.indexOf(el) === i);
-        for (const t of targets) {
+        const targetsEl = [inner, item, parent].filter((el, i, arr) => el && arr.indexOf(el) === i);
+        for (const t of targetsEl) {
           note('點擊 ' + describeEl(t));
           realClick(t);
-          if (await waitFor(rowExists, 1600)) { note('同步列已新增（計數=' + rowCount() + '）'); return true; }
+          if (await waitFor(matchedAdded, 1600)) { note('同步列已新增（計數=' + rowCountFor(matchedLabel) + '）'); return true; }
         }
-        note('點了選項但同步列未出現（計數=' + rowCount() + '）');
+        note('點了選項但同步列未出現（計數=' + rowCountFor(matchedLabel) + '）');
       }
       try { doc.body && doc.body.click(); } catch (e) { /* ignore */ }
       await sleep(300);
-      if (rowExists()) return true;
+      if (rowCountFor(category) > beforeOrig) return true;
     }
-    return rowExists();
+    return rowCountFor(category) > beforeOrig;
   }
 
   // 附件：逐列「附件 → 新增檔案 → 注入 file input 或模擬拖放 → 填入並驗證檔案名稱」
@@ -892,7 +968,8 @@
   }
 
   const api = {
-    CATEGORIES, DEFAULT_CATEGORIES, isNssPath, discoverCategories,
+    CATEGORIES, DEFAULT_CATEGORIES, CATEGORY_SYNONYMS, isHonorCategory, expandCategoryTargets,
+    isNssPath, discoverCategories,
     guessCategoryCandidates, pickCategory, formatDisableDate,
     findTitleInput, findPublisherInput, findPublisherField, isTextLikeInput, findInputByLabel, findEditable, isNssFormPage,
     deepAll, describeEl, visibleMenuTexts,

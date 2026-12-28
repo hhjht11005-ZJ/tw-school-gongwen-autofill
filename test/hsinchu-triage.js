@@ -712,6 +712,88 @@ async function main() {
     assert.strictEqual(store.signAutoSend, true, '不可覆寫使用者原本的 signAutoSend');
   });
 
+  await test('NSS.pickCategory 與 expandCategoryTargets 同義詞對應且絕不選榮譽事項／榮譽榜', () => {
+    const NSS = require(path.join(ROOT, 'extension', 'nss.js'));
+    const available = ['一般公告', '榮譽事項', '國中升學資訊', '高中升學資訊', '研習訊息', '學生事務', '獎學金訊息'];
+    assert.strictEqual(NSS.pickCategory(['研習公告', '最新消息'], available), '研習訊息');
+    assert.strictEqual(NSS.pickCategory(['轉知訊息', '最新消息'], available), '一般公告');
+    assert.strictEqual(NSS.pickCategory(['最新消息'], available), '一般公告');
+    assert.strictEqual(NSS.pickCategory(['榮譽事項'], available), '');
+    assert.strictEqual(NSS.pickCategory(['榮譽榜'], ['榮譽榜', '一般公告']), '');
+    assert.ok(NSS.expandCategoryTargets('研習公告').includes('研習訊息'));
+    assert.ok(!NSS.expandCategoryTargets('研習公告').some((x) => NSS.isHonorCategory(x)));
+  });
+
+  await test('NSS.fillCategory 模擬新竹市下拉選單：同義詞命中整合性公告並防誤點背景首頁同名項目', async () => {
+    const NSS = require(path.join(ROOT, 'extension', 'nss.js'));
+    const dom = new JSDOM(`<!doctype html><body>
+      <ul id="bg-tabs">
+        <li id="bg-tab">研習訊息</li>
+        <li id="bg-honor">榮譽事項</li>
+      </ul>
+      <div class="cat-wrap">
+        <button id="cat-btn" type="button" class="ct-btn btn-sm btn-Muted">分類</button>
+        <ul id="cat-menu" class="dropdown-menu" style="display:none">
+          <li id="opt-general" class="dropdown-item-m ct-ripple">整合性公告-一般公告</li>
+          <li id="opt-honor" class="dropdown-item-m ct-ripple">整合性公告-榮譽事項</li>
+          <li id="opt-study" class="dropdown-item-m ct-ripple">整合性公告-研習訊息</li>
+        </ul>
+      </div>
+      <table id="sync-tbl"></table>
+    </body>`, { pretendToBeVisual: true });
+    const W = dom.window;
+    const d = W.document;
+    // JSDOM 無排版引擎，依 inline display 模擬 getBoundingClientRect()
+    W.HTMLElement.prototype.getBoundingClientRect = function () {
+      let cur = this;
+      while (cur && cur.nodeType === 1) {
+        if (cur.style && cur.style.display === 'none') return { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 };
+        cur = cur.parentElement;
+      }
+      return { width: 120, height: 28, top: 10, left: 10, right: 130, bottom: 38 };
+    };
+    let bgClicks = 0;
+    let honorClicks = 0;
+    d.getElementById('bg-tab').addEventListener('click', () => { bgClicks++; });
+    d.getElementById('bg-honor').addEventListener('click', () => { honorClicks++; });
+    const menu = d.getElementById('cat-menu');
+    const syncTbl = d.getElementById('sync-tbl');
+    d.getElementById('cat-btn').addEventListener('click', () => {
+      menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+    });
+    for (const li of menu.querySelectorAll('li')) {
+      li.addEventListener('click', () => {
+        if (li.id === 'opt-honor') honorClicks++;
+        const tr = d.createElement('tr');
+        const td = d.createElement('td');
+        td.textContent = li.textContent;
+        tr.appendChild(td);
+        syncTbl.appendChild(tr);
+        menu.style.display = 'none';
+      });
+    }
+
+    const diag1 = [];
+    const ok1 = await NSS.fillCategory(d, '研習公告', diag1);
+    assert.strictEqual(ok1, true, '研習公告應透過同義詞「研習訊息」成功選取：' + diag1.join(' | '));
+    assert.strictEqual(bgClicks, 0, '絕不可誤點背景首頁的 #bg-tab');
+    assert.strictEqual(honorClicks, 0, '絕不可誤點榮譽事項');
+    assert.ok(syncTbl.textContent.includes('整合性公告-研習訊息'));
+    assert.ok(diag1.some((x) => x.includes('以同義詞「研習訊息」命中')), '診斷訊息應記錄同義詞命中：' + diag1.join(' | '));
+
+    const diag2 = [];
+    const ok2 = await NSS.fillCategory(d, '轉知訊息', diag2);
+    assert.strictEqual(ok2, true, '轉知訊息應透過同義詞「一般公告」成功選取：' + diag2.join(' | '));
+    assert.ok(syncTbl.textContent.includes('整合性公告-一般公告'));
+
+    const diag3 = [];
+    const ok3 = await NSS.fillCategory(d, '最新消息', diag3);
+    assert.strictEqual(ok3, true, '最新消息應透過同義詞「一般公告」成功選取：' + diag3.join(' | '));
+    assert.strictEqual(syncTbl.querySelectorAll('tr').length, 3, '三次選取應各新增一列同步紀錄');
+    assert.strictEqual(honorClicks, 0, '三次選取皆不可點到榮譽事項');
+    assert.strictEqual(bgClicks, 0, '三次選取皆不可誤點背景首頁分頁');
+  });
+
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
 }
