@@ -52,6 +52,13 @@ test('分類猜測正確且「榮譽榜」永遠不會被自動選取', () => {
   assert.strictEqual(NSS.pickCategory(['研習公告', '最新消息'], ['最新消息', '研習公告']), '研習公告');
 });
 
+test('完成訊息寫的是實際選到的分類，名稱不同時會提醒確認', () => {
+  assert.strictEqual(NSS.categoryNote('最新消息', '訊息公告-最新消息'), '分類「訊息公告-最新消息」');
+  assert.strictEqual(NSS.categoryNote('最新消息', true), '分類「最新消息」');
+  assert.ok(/「整合性公告-研習訊息」（校網沒有「研習公告」/.test(NSS.categoryNote('研習公告', '整合性公告-研習訊息')));
+  assert.ok(/NSS\.categoryNote\(nssCategory, rep\.category\)/.test(panelSrc), '面板要用實際選到的名稱');
+});
+
 test('下架日期格式依欄位現有格式正確轉換', () => {
   assert.deepStrictEqual(NSS.formatDisableDate('2026-12-31 23:59:59', '', 'date'), { date: '2026-12-31', time: '23:59' });
   assert.deepStrictEqual(NSS.formatDisableDate('2026-12-31 23:59:59', '2026/01/01', 'text'), { date: '2026/12/31', time: '23:59' });

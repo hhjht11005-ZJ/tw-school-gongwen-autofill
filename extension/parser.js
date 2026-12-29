@@ -19,6 +19,7 @@
       disableFontFace: true,
       isEvalSupported: false,
       useSystemFonts: false,
+      verbosity: 0,
     }).promise;
     const pages = [];
     const n = Math.min(doc.numPages, maxPages);
@@ -38,8 +39,9 @@
       let links = [];
       try {
         const annots = await page.getAnnotations();
+        // 只收網頁連結：寄信（mailto:）、電話（tel:）連結會變成校網公告的「相關連結」，可能把承辦人的信箱放上網（2026-12-28 對照高雄版時發現）
         links = annots
-          .filter((a) => a.subtype === 'Link' && a.url)
+          .filter((a) => a.subtype === 'Link' && a.url && /^https?:\/\//i.test(String(a.url || '').trim()))
           .map((a) => ({ url: a.url, rect: a.rect }));
       } catch (e) { /* 沒有連結就算了 */ }
       pages.push({ page: p, width: vp.width, height: vp.height, items, links });
@@ -503,7 +505,7 @@
     // 內文已經有同一個網址（已變成內文連結）就不再列一次
     const bodyText = keys.map((k) => (g.paragraphs[k] || []).map((p) => p.text).join('\n')).join('\n') + '\n' + (g.subject || '');
     const norm = (u) => u.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-    const links = (opts.links || []).filter((l) => l && l.url && !bodyText.includes(norm(l.url)));
+    const links = (opts.links || []).filter((l) => l && l.url && /^https?:\/\//i.test(String(l.url || '').trim()) && !bodyText.includes(norm(l.url)));
     if (links.length) {
       const allSignup = links.every((l) => /drp\.tyc\.edu\.tw|報名|forms\.gle|docs\.google\.com\/forms/i.test(l.url + l.label));
       const sameName = (l) => links.filter((x) => x.label && x.label === l.label);
@@ -783,6 +785,14 @@
   // ---------- 9. 附檔改名與附檔無障礙檢查 ----------
   function sanitizeFileName(s) {
     return String(s).replace(/[\\/:*?"<>|\r\n\t]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 90);
+  }
+  // 同一批附件檔名重複時加「(2)」；taken 是已經用掉的檔名（小寫），會一起更新
+  function uniqueFileName(name, taken) {
+    const dot = name.lastIndexOf('.');
+    let out = name;
+    for (let i = 2; taken.has(out.toLowerCase()); i++) out = dot > 0 ? `${name.slice(0, dot)}(${i})${name.slice(dot)}` : `${name}(${i})`;
+    taken.add(out.toLowerCase());
+    return out;
   }
   // 流水號檔名裡的附件序號：「…_ATTACH2.pdf」→ 2、「115AH00144_1_0214….pdf」→ 1
   function attachIndex(fileName) {
@@ -1337,10 +1347,7 @@
     }
     htmlParts.push('</div>');
     const htmlBody = htmlParts.join('');
-    // Gmail URL 有長度上限，過長時截斷並提示使用者可按「複製內文」貼上完整版
-    const safeBodyForUrl = plainBody.length > 1500 ? plainBody.slice(0, 1480) + '\n…（完整內容已備妥，可按外掛「複製內文」貼上）' : plainBody;
-    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(safeBodyForUrl)}`;
-    const mailtoUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(safeBodyForUrl)}`;
+    // 寫信網址由 sign-templates.js 的 GW_MAIL_URL 產生（收件人、主旨可能被老師改過，按下去才組）
     // 獨立產出符合校網 AA/AAA 規範的無障礙 HTML 原始碼（非 XOOPS 學校也能複製去貼 Google Sites／公告板）
     let a11yHtml = '';
     try {
@@ -1350,12 +1357,12 @@
     } catch (e) { a11yHtml = ''; }
     if (!a11yHtml) a11yHtml = htmlBody;
     const calendar = buildCalendarUrl(obj, meta);
-    return { subject, speed: spdRaw, speedPrefix: prefix, plainBody, htmlBody, a11yHtml, calendar, gmailUrl, mailtoUrl, skipped: skippedNames || [] };
+    return { subject, speed: spdRaw, speedPrefix: prefix, plainBody, htmlBody, a11yHtml, calendar, skipped: skippedNames || [] };
   }
 
   const api = {
     readPdf, pdfPlainText, buildLines, parseGongwen, buildTitle, buildHtml, labelLinks, checkA11y, findVisibleUrls,
-    guessTag, guessDisableTime, renameAttachment, sanitizeFileName, isMainDocName, looksLikeGongwen,
+    guessTag, guessDisableTime, renameAttachment, sanitizeFileName, uniqueFileName, isMainDocName, looksLikeGongwen,
     markerLevel, cleanText, parseAttachmentMap, parseBodyAttachmentNames, isMeaninglessAttachName,
     applyFormatTag, checkAttachmentA11y, attachIndex, mainDocFileName, joinParagraphs, shortTopicName,
     rocDateCompact, normSaveFolderFormat, rocMonthFolder, buildSaveFolder,

@@ -418,7 +418,9 @@
       const links = g.links.map((l) => ({ url: l.url, label: l.label || '', include: true }));
       const attachments = [];
       const others = files.filter((f) => f !== main);
-      const usedNames = new Set();
+      const usedNames = new Set(); // 推測檔名用掉的標籤
+      const taken = new Set(); // 最後的檔名（含本文），兩個附件讀到同一個標題時不會顯示成一樣
+      const mainName = P.uniqueFileName(P.mainDocFileName(g, nameOpts), taken);
       const defaultTopic = P.shortTopicName ? P.shortTopicName(g) : '公文';
       for (const [i, orig] of others.entries()) {
         let f = orig;
@@ -446,9 +448,10 @@
           }
         }
         attachments.push(a);
+        let pdf = null;
         if (/\.pdf$/i.test(f.name)) {
           try {
-            const pdf = await readPdfFile(f, 10);
+            pdf = await readPdfFile(f, 10);
             // 若「附件：」欄與「說明」都沒給名字，改讀附件第 1～2 頁文字抓真實文件標題（純本機規則式，免 AI）
             if (a.inferred && P.extractAttachmentTitle) {
               const extracted = P.extractAttachmentTitle(pdf, { maxPages: 2 });
@@ -461,16 +464,21 @@
                 a.inferredLabel = '';
               }
             }
+          } catch (e) { /* 附件讀不到文字不影響 */ }
+        }
+        a.name = P.uniqueFileName(a.name, taken);
+        if (pdf) {
+          try {
             for (const l of P.labelLinks(pdf)) {
               if (!links.some((x) => x.url === l.url)) links.push({ url: l.url, label: l.label, include: true, from: a.name });
             }
-          } catch (e) { /* 附件讀不到文字或連結不影響 */ }
+          } catch (e) { /* 附件讀不到連結不影響 */ }
         }
       }
       const title = P.buildTitle(g);
       attachments.unshift({
         file: main,
-        name: P.mainDocFileName(g, nameOpts),
+        name: mainName,
         include: isScannedFallback ? true : !!cfg.attachMain,
         isMain: true,
       });
@@ -838,7 +846,7 @@
         } else {
           if (state) state.filledOk = true;
           ui.drawer.classList.remove('open');
-          toast(`已填好：${rep.publisher ? '發布者、' : ''}標題、內文${rep.category ? '、分類「' + nssCategory + '」' : ''}、${rep.attachments.done.length} 個附檔${rep.disable ? '、下架日期' : ''}。` +
+          toast(`已填好：${rep.publisher ? '發布者、' : ''}標題、內文${rep.category ? '、' + NSS.categoryNote(nssCategory, rep.category) : ''}、${rep.attachments.done.length} 個附檔${rep.disable ? '、下架日期' : ''}。` +
             '\n請檢查一下，沒問題就按下方「發布」（小幫手不會自動發布）。');
         }
         return;

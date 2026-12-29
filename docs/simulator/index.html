@@ -1,6 +1,34 @@
-<title>公文自動填入練習場</title>
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="build-version" content="__PAGE_BUILD_VERSION__">
+<meta name="theme-color" content="#1f3550">
+<title>公文自動填入練習場｜免安裝線上模擬演練</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="石門國小行政人員專用：在完全模擬的公文系統、校網與公文製作畫面中，一步一步練習公文自動填入擴充功能的完整流程。">
+<meta name="description" content="台灣學校行政人員免安裝線上互動練習場：在完全模擬的桃園市公文系統、校網與公文製作畫面中，一步步安全練習公文自動填入小幫手 Chrome 外掛的簽辦、歸檔與無障礙送校網流程。">
+<link rel="icon" href="/tw-school-gongwen-autofill/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/tw-school-gongwen-autofill/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/tw-school-gongwen-autofill/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/tw-school-gongwen-autofill/apple-touch-icon.png">
+<link rel="manifest" href="/tw-school-gongwen-autofill/manifest.webmanifest">
+<link rel="canonical" href="https://cagoooo.github.io/tw-school-gongwen-autofill/simulator/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="公文自動填入小幫手">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:url" content="https://cagoooo.github.io/tw-school-gongwen-autofill/simulator/">
+<meta property="og:title" content="公文自動填入練習場｜免安裝線上模擬演練">
+<meta property="og:description" content="完全模擬真實公文系統、校網與公文製作視窗，虛構文號不送真公文，讓老師先練手感再上線。">
+<meta property="og:image" content="https://cagoooo.github.io/tw-school-gongwen-autofill/og-preview.png?v=b282347b1b10">
+<meta property="og:image:secure_url" content="https://cagoooo.github.io/tw-school-gongwen-autofill/og-preview.png?v=b282347b1b10">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="公文自動填入練習場｜免安裝線上模擬演練">
+<meta name="twitter:description" content="免安裝線上互動練習場，一步步演練公文一鍵簽辦、歸檔與無障礙送校網。">
+<meta name="twitter:image" content="https://cagoooo.github.io/tw-school-gongwen-autofill/og-preview.png?v=b282347b1b10">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -56,12 +84,15 @@
   --jade: #5cc9a0; --jade-soft: #15332a; --amber: #f0c060; --amber-soft: #3a2e12; --focus: #7aa7ff;
   color-scheme: dark;
 }
+@media screen and (min-width: 1440px) { html { font-size: 17px; } }
+@media screen and (min-width: 1720px) { html { font-size: 18px; } }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: var(--fs-md); line-height: 1.65; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--band); }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.wrap { max-width: 1480px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: min(1640px, 95vw); margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 
 /* ---------- 頁首 ---------- */
 .top { background: var(--band); color: var(--band-ink); }
@@ -671,9 +702,10 @@ body.has-dock { padding-bottom: 92px; }
       <li><span class="ic" aria-hidden="true">🔑</span><div><strong>PIN 自己輸入</strong><small>真實使用時，憑證 PIN 一律由本人輸入，擴充功能絕不代填。</small></div></li>
     </ul>
     <nav class="f-links" aria-label="快速連結">
+      <a href="../">回到官方介紹頁</a>
       <a href="#">練習場首頁</a>
       <a href="#trouble">狀況排除</a>
-      <a href="https://claude.ai/artifact/Ldwf2oVH4wNXSY7oKc4f4Q" target="_blank" rel="noopener noreferrer" title="另開新視窗">完整圖文教學</a>
+      <a href="https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe" target="_blank" rel="noopener noreferrer">Chrome 商店安裝</a>
     </nav>
   </div>
   <div class="wrap foot-bottom">
@@ -1154,7 +1186,7 @@ body.has-dock { padding-bottom: 92px; }
   const coach = $('#coach');
   const curStep = () => (cur.mod ? MODS[cur.mod].steps[cur.i] : null);
 
-  function go(id) {
+  function go(id, fromUser = false) {
     runToken++;
     cur = { mod: id, i: 0 };
     listTop = 0;
@@ -1163,10 +1195,9 @@ body.has-dock { padding-bottom: 92px; }
     $('#home').hidden = true;
     $('#play').hidden = false;
     renderNav();
-    window.scrollTo({ top: 0 });
-    enterStep();
+    enterStep(fromUser);
   }
-  function goHome() {
+  function goHome(fromUser = false) {
     runToken++;
     cur = { mod: null, i: 0 };
     $('#home').hidden = false;
@@ -1174,8 +1205,9 @@ body.has-dock { padding-bottom: 92px; }
     renderNav();
     renderHome();
     updateDock();
+    if (fromUser) scrollJobs([[window, 'top', 0]]);
   }
-  function enterStep() {
+  function enterStep(fromStageSwitch = false) {
     const st = curStep();
     ghost.hidden = true;
     if (st && st.before) st.before();
@@ -1184,8 +1216,8 @@ body.has-dock { padding-bottom: 92px; }
     if (st && st.type === 'auto') {
       // 先把畫面帶到模擬區、捲完才開始播放（以前兩個捲動同時跑，互相搶、來回跳）
       const tk = runToken;
-      guideTo(st).then(() => { if (tk === runToken) runAuto(st); });
-    } else guideTo(st);
+      guideTo(st, fromStageSwitch).then(() => { if (tk === runToken) runAuto(st); });
+    } else guideTo(st, fromStageSwitch, fromStageSwitch);
   }
   function nextStep() {
     runToken++;
@@ -1200,6 +1232,24 @@ body.has-dock { padding-bottom: 92px; }
   const behavior = () => (reduceMotion.matches ? 'auto' : 'smooth');
   const autoGo = () => progress.autoGo !== false;
   const ring = $('#ring');
+  // 固定關卡列高度＋offsetTop 累加（不受動畫 transform 位移影響，捲動落點不被關卡列蓋住）
+  function navOffset() {
+    const nav = $('.modnav');
+    if (!nav) return 0;
+    const cs = getComputedStyle(nav);
+    if (cs.position !== 'sticky' && cs.position !== 'fixed') return 0;
+    return nav.getBoundingClientRect().height + (parseFloat(cs.top) || 0);
+  }
+  function docTopOf(el) {
+    let top = 0;
+    for (let n = el; n; n = n.offsetParent) top += n.offsetTop;
+    return top;
+  }
+  function scrollToEl(el, pad = 10) {
+    if (!el || el.hidden) return Promise.resolve(false);
+    const top = Math.max(0, docTopOf(el) - navOffset() - pad);
+    return scrollJobs([[window, 'top', top]]);
+  }
   // 判斷元素是不是已經舒服地在畫面裡（扣掉上方固定的關卡列、手機下方的提示條）
   // ---------- 模擬區左右要捲多少（0＝不用捲） ----------
   // 電腦：看得到就好，不多捲。手機（模擬區比螢幕寬）：要點的地方左右置中；
@@ -1288,7 +1338,7 @@ body.has-dock { padding-bottom: 92px; }
     const dx = hShift(el);
     if (dx) jobs.push([sw, 'left', sw.scrollLeft + dx]);
     // 3) 整頁上下：離得近就補到剛好看得到（留一點邊），離得遠才置中；太高的元素對齊上緣
-    const topSafe = $('.modnav').getBoundingClientRect().bottom + 8;
+    const topSafe = navOffset() + 8;
     const dock = $('#dock');
     const bottomSafe = window.innerHeight - (dock.hidden ? 8 : dock.offsetHeight + 8);
     const h = bottomSafe - topSafe;
@@ -1317,7 +1367,7 @@ body.has-dock { padding-bottom: 92px; }
     clearTimeout(arrive.t);
     arrive.t = setTimeout(() => { ring.hidden = true; }, 1700);
   }
-  async function guideTo(st, force) {
+  async function guideTo(st, force, stageStart = false) {
     if (!st) return;
     const token = runToken;
     if (st.type === 'click' || st.type === 'look') {
@@ -1336,12 +1386,15 @@ body.has-dock { padding-bottom: 92px; }
     } else if (st.type === 'auto') {
       // 模擬區已經佔滿大半個畫面就不動，交給播放中的「跟著視窗走」，避免先往上再往下
       const sr = $('#stage-wrap').getBoundingClientRect();
-      const topSafe = $('.modnav').getBoundingClientRect().bottom;
+      const topSafe = navOffset();
       const visible = Math.min(sr.bottom, innerHeight) - Math.max(sr.top, topSafe);
-      if (visible < (innerHeight - topSafe) * 0.6) await bringIntoView($('#stage-wrap'), force);
+      if (stageStart || visible < (innerHeight - topSafe) * 0.6) await scrollToEl(narrowMQ.matches ? $('#stage-wrap') : $('#play'), 8);
+    } else if (stageStart) {
+      // 剛切換關卡（點頂部關卡列、從第一關開始、首頁卡片）：一律平滑捲到下方互動區，不讓老師卡在上方橫幅
+      await scrollToEl(narrowMQ.matches ? coach : $('#play'), 8);
     } else if (narrowMQ.matches && (autoGo() || force)) {
       // 手機：小測驗和情境說明在上方教練卡，帶回去看
-      coach.scrollIntoView({ behavior: behavior(), block: 'start' });
+      await scrollToEl(coach, 8);
     } else if (autoGo() || force) {
       showCoach();
     }
@@ -1349,7 +1402,7 @@ body.has-dock { padding-bottom: 92px; }
   // 電腦寬度：頁面捲到底時，黏著的教練卡會被推出畫面上緣；情境、小測驗、自動播放完要按下一步時把它帶回來
   function showCoach() {
     if (narrowMQ.matches || $('#play').hidden) return;
-    const t = $('.modnav').getBoundingClientRect().bottom;
+    const t = navOffset();
     const top = coach.getBoundingClientRect().top;
     if (top < t - 2) scrollJobs([[window, 'top', scrollY + top - t - 8]]);
   }
@@ -1370,7 +1423,7 @@ body.has-dock { padding-bottom: 92px; }
       $('#dock-say').textContent = '🎉 這一關完成了！';
       btn.textContent = '↑ 看結業';
       btn.disabled = false;
-      btn.onclick = () => coach.scrollIntoView({ behavior: behavior(), block: 'start' });
+      btn.onclick = () => scrollToEl(coach, 8);
       return;
     }
     $('#dock-step').textContent = `第 ${cur.i + 1}／${m.steps.length} 步・${{ click: '動手做', look: '看一看', info: '情境', auto: '擴充功能自動做', quiz: '小測驗' }[st.type]}`;
@@ -1380,8 +1433,8 @@ body.has-dock { padding-bottom: 92px; }
     btn.classList.remove('cue-next');
     if (nx && !nx.hidden && !nx.disabled) { btn.textContent = '下一步 →'; btn.onclick = () => nx.click(); btn.classList.add('cue-next'); }
     else if (st.type === 'auto') { btn.textContent = '播放中…'; btn.disabled = true; btn.onclick = null; }
-    else if (st.type === 'quiz') { btn.textContent = '↑ 去作答'; btn.onclick = () => coach.scrollIntoView({ behavior: behavior(), block: 'start' }); }
-    else { btn.textContent = '↑ 看說明'; btn.onclick = () => coach.scrollIntoView({ behavior: behavior(), block: 'start' }); }
+    else if (st.type === 'quiz') { btn.textContent = '↑ 去作答'; btn.onclick = () => scrollToEl(coach, 8); }
+    else { btn.textContent = '↑ 看說明'; btn.onclick = () => scrollToEl(coach, 8); }
   }
   narrowMQ.addEventListener('change', () => updateDock());
   function finishMod() {
@@ -1400,10 +1453,11 @@ body.has-dock { padding-bottom: 92px; }
     coach.innerHTML = `<div class="finish"><span class="stamp">結業</span><h2>${m.no}完成！</h2><p class="c-detail">記住這${m.recap.length === 3 ? '三' : '幾'}件事：</p><ul>${m.recap.map((r) => `<li>${r}</li>`).join('')}</ul><div class="c-act">${nx ? `<a class="btn pri" href="#${nx}">下一關：${MODS[nx].title} →</a>` : '<a class="btn pri" href="#">回首頁看進度</a>'}<button class="btn quiet" id="restart" type="button">↺ 再練一次</button></div></div>${stepListHTML(m, m.steps.length)}`;
     coach.scrollTop = 0;
     followList();
-    $('#restart').addEventListener('click', () => go(id));
+    $('#restart').addEventListener('click', () => go(cur.mod, true));
     applyCue();
     updateDock();
-    if (narrowMQ.matches) coach.scrollIntoView({ behavior: behavior(), block: 'start' });
+    if (narrowMQ.matches) scrollToEl(coach, 8);
+    else showCoach();
   }
 
   // ---------- 過關 3D 動畫 ----------
@@ -1479,7 +1533,7 @@ body.has-dock { padding-bottom: 92px; }
     const nx = $('#next');
     $('#autogo').addEventListener('change', (e) => { progress.autoGo = e.target.checked; save(progress); if (e.target.checked) guideTo(curStep(), true); });
     if (nx) nx.addEventListener('click', nextStep);
-    $('#restart').addEventListener('click', () => go(cur.mod));
+    $('#restart').addEventListener('click', () => go(cur.mod, true));
     const sp = $('#speed');
     if (sp) { sp.value = String(speed); sp.addEventListener('change', () => { speed = Number(sp.value); progress.speed = speed; save(progress); }); }
     const rp = $('#replay');
@@ -1681,7 +1735,13 @@ body.has-dock { padding-bottom: 92px; }
 
   // ---------- 導覽與首頁 ----------
   function renderNav() {
-    $('#modnav').innerHTML = `<a class="mchip" href="#" ${cur.mod ? '' : 'aria-current="page"'}>🏠 首頁</a>` + ORDER.map((id) => `<a class="mchip" href="#${id}" ${cur.mod === id ? 'aria-current="page"' : ''}>${progress[id] ? '<span class="ok" aria-label="已完成">✓</span>' : ''}${MODS[id].no}・${MODS[id].title}</a>`).join('');
+    const navWrap = $('#modnav');
+    navWrap.innerHTML = `<a class="mchip" href="#" ${cur.mod ? '' : 'aria-current="page"'}>🏠 首頁</a>` + ORDER.map((id) => `<a class="mchip" href="#${id}" ${cur.mod === id ? 'aria-current="page"' : ''}>${progress[id] ? '<span class="ok" aria-label="已完成">✓</span>' : ''}${MODS[id].no}・${MODS[id].title}</a>`).join('');
+    const activeChip = navWrap.querySelector('[aria-current="page"]');
+    if (activeChip) {
+      const left = clampTo(navWrap, 'left', activeChip.offsetLeft - (navWrap.clientWidth - activeChip.offsetWidth) / 2);
+      navWrap.scrollTo({ left, behavior: behavior() });
+    }
   }
   function renderHome() {
     $('#mod-cards').innerHTML = ORDER.map((id) => {
@@ -1699,11 +1759,31 @@ body.has-dock { padding-bottom: 92px; }
   $('#replay-cele').addEventListener('click', () => celebrate(ORDER[ORDER.length - 1], true));
   $('#reset-progress').addEventListener('click', () => { progress = { speed: progress.speed }; save(progress); renderHome(); renderNav(); });
 
-  function route() {
+  // 點了「已在目前網址」的關卡鈕／首頁鈕時，瀏覽器不會觸發 hashchange，仍要自動平滑帶到互動區
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const targetHash = a.getAttribute('href') || '#';
+    const targetId = targetHash.replace(/^#/, '');
+    const curId = location.hash.replace(/^#/, '');
+    if (targetId === curId) {
+      e.preventDefault();
+      if (MODS[targetId]) {
+        if (cur.mod !== targetId) go(targetId, true);
+        else scrollToEl(narrowMQ.matches ? coach : $('#play'), 8);
+      } else {
+        if (cur.mod) goHome(true);
+        else scrollJobs([[window, 'top', 0]]);
+      }
+    }
+  });
+
+  function route(fromUser = false) {
     const id = location.hash.replace('#', '');
-    if (MODS[id]) go(id); else goHome();
+    if (MODS[id]) go(id, fromUser || !!id); else goHome(fromUser);
   }
-  window.addEventListener('hashchange', route);
-  route();
+  window.addEventListener('hashchange', () => route(true));
+  route(false);
 })();
 </script>
+<script src="../sw-register.js" defer></script>

@@ -168,7 +168,7 @@ async function main() {
         },
         onChanged: { addListener() {} },
       },
-      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
     };
     W1.eval(readExt('edition.js'));
     W1.eval(readExt('hccg-config.js'));
@@ -325,7 +325,7 @@ async function main() {
           },
           onChanged: { addListener() {} },
         },
-        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
       };
       W.eval(readExt('edition.js'));
       W.eval(readExt('hccg-config.js'));
@@ -447,7 +447,7 @@ async function main() {
           },
           onChanged: { addListener() {} },
         },
-        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
       };
       W.eval(readExt('edition.js'));
       W.eval(readExt('hccg-config.js'));
@@ -533,11 +533,25 @@ async function main() {
     const r2 = TRIAGE.evaluateRow(makeRow('範例教育局', '辦理教師AI增能研習工作坊', '最速件 待辦'), { agency: '範例教育局', subject: '辦理教師AI增能研習工作坊' }, tpls);
     assert.strictEqual(r2.level, 'red', '非機關欄位（處理狀態）含最速件仍應為紅燈');
     assert.strictEqual(r2.blockAutoSend, true);
+
+    const makeDueRow = (subject) => {
+      const dom = new JSDOM(`<!doctype html><body><table>
+        <tr><th></th><th>公文文號</th><th>來文機關</th><th>主旨</th><th>限辦日期</th><th>處理狀態</th></tr>
+        <tr id="target"><td></td><td>1159900098</td><td>範例教育局</td><td>${subject}</td><td>115/12/20 <span class="gw-due-pill">逾期3天</span></td><td>待辦</td></tr>
+      </table></body>`);
+      return dom.window.document.getElementById('target');
+    };
+    const dueGreen = TRIAGE.evaluateRow(makeDueRow('辦理教師AI增能研習工作坊，請轉知報名'), { agency: '範例教育局', subject: '辦理教師AI增能研習工作坊，請轉知報名' }, tpls);
+    assert.strictEqual(dueGreen.level, 'green', `.gw-due-pill 的「逾期3天」不可誤觸人事紅旗，實際 ${dueGreen.level}（${dueGreen.reasons.join('、')}）`);
+    assert.strictEqual(dueGreen.blockAutoSend, false);
   });
 
-  await test('高優先漏網防線：派員／網安／敘獎／期限／補正／特別件判紅，修正案／落實／錄取通知降黃燈，推薦書單維持綠燈', () => {
+  await test('高優先漏網防線：派員／選派／回傳／網安／敘獎／期限／補正／特別件判紅，修正案／落實／錄取通知降黃燈，衛生局宣導與主計處維護維持綠燈', () => {
     const mustBeRed = [
       '辦理115年度「資安暨個資管理」增能研習，請各校務必派員參加',
+      '辦理115年度「雙語教學」工作坊，請各校選派教師參加',
+      '轉知本市學生創客競賽報名簡章，請各校於賽後回傳成果照片',
+      '疑似流感病例請立即通報衛生局配合疫調作業',
       '召開115年度校舍耐震補強工程工作坊，請派員出席',
       '檢送115年度國中教育會考監試人員講習研習，請派員參加',
       '函請貴校協助提供場地辦理115年學生創客競賽',
@@ -572,9 +586,16 @@ async function main() {
       assert.strictEqual(r.rec, null);
     }
 
-    const booklist = TRIAGE.evaluate({ subject: '轉知「閱讀推廣」推薦書單宣導海報，歡迎推廣', templates: tpls });
-    assert.strictEqual(booklist.level, 'green', `推薦書單宣導海報應維持綠燈，實際 ${booklist.level}（${booklist.reasons.join('、')}）`);
-    assert.strictEqual(booklist.blockAutoSend, false);
+    const mustBeGreen = [
+      '轉知「閱讀推廣」推薦書單宣導海報，歡迎推廣',
+      '函轉新竹市衛生局「口腔保健宣導海報」，歡迎推廣',
+      '轉知本府主計處「系統停機維護通知」，請查照',
+    ];
+    for (const subj of mustBeGreen) {
+      const r = TRIAGE.evaluate({ subject: subj, templates: tpls });
+      assert.strictEqual(r.level, 'green', `${subj} 應維持綠燈，實際 ${r.level}（${r.reasons.join('、')}）`);
+      assert.strictEqual(r.blockAutoSend, false);
+    }
   });
 
   await test('edms.hccg.gov.tw 速別「特別件」會強制鎖定並降級 pendingSign autoSend', async () => {
@@ -619,7 +640,7 @@ async function main() {
         },
         onChanged: { addListener() {} },
       },
-      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
     };
     W.eval(readExt('edition.js'));
     W.eval(readExt('hccg-config.js'));
@@ -683,7 +704,7 @@ async function main() {
         },
         onChanged: { addListener() {} },
       },
-      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.84' }) },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
     };
     W.eval(readExt('edition.js'));
     W.eval(readExt('hccg-config.js'));
@@ -712,9 +733,11 @@ async function main() {
     assert.strictEqual(store.signAutoSend, true, '不可覆寫使用者原本的 signAutoSend');
   });
 
-  await test('NSS.pickCategory 與 expandCategoryTargets 同義詞對應且絕不選榮譽事項／榮譽榜', () => {
+  await test('NSS.pickCategory、CATEGORY_ALIASES 與 categoryNote 正確對應且絕不選榮譽事項／榮譽榜', () => {
     const NSS = require(path.join(ROOT, 'extension', 'nss.js'));
     const available = ['一般公告', '榮譽事項', '國中升學資訊', '高中升學資訊', '研習訊息', '學生事務', '獎學金訊息'];
+    assert.ok(NSS.CATEGORY_ALIASES && Array.isArray(NSS.CATEGORY_ALIASES['研習公告']), '應匯出 CATEGORY_ALIASES');
+    assert.strictEqual(NSS.CATEGORY_SYNONYMS, undefined, '已改用上游 CATEGORY_ALIASES');
     assert.strictEqual(NSS.pickCategory(['研習公告', '最新消息'], available), '研習訊息');
     assert.strictEqual(NSS.pickCategory(['轉知訊息', '最新消息'], available), '一般公告');
     assert.strictEqual(NSS.pickCategory(['最新消息'], available), '一般公告');
@@ -722,15 +745,22 @@ async function main() {
     assert.strictEqual(NSS.pickCategory(['榮譽榜'], ['榮譽榜', '一般公告']), '');
     assert.ok(NSS.expandCategoryTargets('研習公告').includes('研習訊息'));
     assert.ok(!NSS.expandCategoryTargets('研習公告').some((x) => NSS.isHonorCategory(x)));
+    const note = NSS.categoryNote('研習公告', '整合性公告-研習訊息');
+    assert.ok(note.includes('整合性公告-研習訊息') && note.includes('校網沒有「研習公告」'), `categoryNote 應提示實際選到的名稱，實際：${note}`);
   });
 
-  await test('NSS.fillCategory 模擬新竹市下拉選單：同義詞命中整合性公告並防誤點背景首頁同名項目', async () => {
+  await test('NSS.fillCategory 與 fillPublisher 模擬新竹市表單：回傳實際名稱、不猜轉知訊息、並防誤點背景首頁連結', async () => {
     const NSS = require(path.join(ROOT, 'extension', 'nss.js'));
     const dom = new JSDOM(`<!doctype html><body>
       <ul id="bg-tabs">
         <li id="bg-tab">研習訊息</li>
         <li id="bg-honor">榮譽事項</li>
       </ul>
+      <a id="bg-link" href="https://school.invalid/office">資訊組</a>
+      <div class="pub-wrap">
+        <label for="pub-input">發布者</label>
+        <input id="pub-input" type="text">
+      </div>
       <div class="cat-wrap">
         <button id="cat-btn" type="button" class="ct-btn btn-sm btn-Muted">分類</button>
         <ul id="cat-menu" class="dropdown-menu" style="display:none">
@@ -753,8 +783,10 @@ async function main() {
       return { width: 120, height: 28, top: 10, left: 10, right: 130, bottom: 38 };
     };
     let bgClicks = 0;
+    let bgLinkClicks = 0;
     let honorClicks = 0;
     d.getElementById('bg-tab').addEventListener('click', () => { bgClicks++; });
+    d.getElementById('bg-link').addEventListener('click', (e) => { e.preventDefault(); bgLinkClicks++; });
     d.getElementById('bg-honor').addEventListener('click', () => { honorClicks++; });
     const menu = d.getElementById('cat-menu');
     const syncTbl = d.getElementById('sync-tbl');
@@ -773,25 +805,32 @@ async function main() {
       });
     }
 
+    const diagPub = [];
+    const pubOk = await NSS.fillPublisher(d, '資訊組', diagPub);
+    assert.strictEqual(pubOk, true, '發布者應成功填入：' + diagPub.join(' | '));
+    assert.strictEqual(bgLinkClicks, 0, '絕不可誤點背景首頁的 #bg-link 資訊組連結');
+    assert.strictEqual(d.getElementById('pub-input').value, '資訊組', '發布者輸入框應填入資訊組');
+
     const diag1 = [];
-    const ok1 = await NSS.fillCategory(d, '研習公告', diag1);
-    assert.strictEqual(ok1, true, '研習公告應透過同義詞「研習訊息」成功選取：' + diag1.join(' | '));
+    const res1 = await NSS.fillCategory(d, '研習公告', diag1);
+    assert.strictEqual(res1, '整合性公告-研習訊息', '研習公告應回傳實際選到的「整合性公告-研習訊息」：' + diag1.join(' | '));
     assert.strictEqual(bgClicks, 0, '絕不可誤點背景首頁的 #bg-tab');
     assert.strictEqual(honorClicks, 0, '絕不可誤點榮譽事項');
     assert.ok(syncTbl.textContent.includes('整合性公告-研習訊息'));
-    assert.ok(diag1.some((x) => x.includes('以同義詞「研習訊息」命中')), '診斷訊息應記錄同義詞命中：' + diag1.join(' | '));
+    const note1 = NSS.categoryNote('研習公告', res1);
+    assert.ok(note1.includes('整合性公告-研習訊息') && note1.includes('校網沒有「研習公告」'), 'categoryNote 應正確顯示實際選到的名稱：' + note1);
 
     const diag2 = [];
-    const ok2 = await NSS.fillCategory(d, '轉知訊息', diag2);
-    assert.strictEqual(ok2, true, '轉知訊息應透過同義詞「一般公告」成功選取：' + diag2.join(' | '));
-    assert.ok(syncTbl.textContent.includes('整合性公告-一般公告'));
+    const res2 = await NSS.fillCategory(d, '轉知訊息', diag2);
+    assert.strictEqual(res2, false, '上游 v1.9.94 不把轉知訊息硬猜成一般公告：' + diag2.join(' | '));
 
     const diag3 = [];
-    const ok3 = await NSS.fillCategory(d, '最新消息', diag3);
-    assert.strictEqual(ok3, true, '最新消息應透過同義詞「一般公告」成功選取：' + diag3.join(' | '));
-    assert.strictEqual(syncTbl.querySelectorAll('tr').length, 3, '三次選取應各新增一列同步紀錄');
-    assert.strictEqual(honorClicks, 0, '三次選取皆不可點到榮譽事項');
-    assert.strictEqual(bgClicks, 0, '三次選取皆不可誤點背景首頁分頁');
+    const res3 = await NSS.fillCategory(d, '最新消息', diag3);
+    assert.strictEqual(res3, '整合性公告-一般公告', '最新消息應回傳實際選到的「整合性公告-一般公告」：' + diag3.join(' | '));
+    assert.strictEqual(syncTbl.querySelectorAll('tr').length, 2, '研習公告與最新消息應各新增一列同步紀錄');
+    assert.strictEqual(honorClicks, 0, '全程皆不可點到榮譽事項');
+    assert.strictEqual(bgClicks, 0, '全程皆不可誤點背景首頁分頁');
+    assert.strictEqual(bgLinkClicks, 0, '全程皆不可誤點背景首頁連結');
   });
 
   console.log(results.join('\n'));

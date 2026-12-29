@@ -19,12 +19,15 @@
 
 | 資源 | 連結 |
 |---|---|
+| 🌐 **官方介紹頁（功能＋常見問答）** | https://cagoooo.github.io/tw-school-gongwen-autofill/ |
 | 🛒 **Chrome 線上應用程式商店**（桃園各校開箱即用） | https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe |
+| 🧪 **免安裝線上互動練習場**（點開網頁就能先練手感） | https://cagoooo.github.io/tw-school-gongwen-autofill/simulator/ |
 | 🎬 **第一集：5 步驟完整使用教學（YouTube）** | https://youtu.be/HjLUcOu5ylQ |
 | 🎬 **第二集：六個更省時的新功能（YouTube）** | https://youtu.be/OOhAHfDaQBc |
-| 🧪 **免安裝線上互動練習場**（先在模擬環境練手感） | 專案內 `docs/simulator/index.html`（直接用瀏覽器開啟） |
 | 🗺️ **外縣市公文系統改造實戰手冊** | [docs/ADAPTATION-GUIDE.md](docs/ADAPTATION-GUIDE.md) |
-| 💬 **問題回報與功能許願池** | [GitHub Issues](https://github.com/cagoooo/tw-school-gongwen-autofill/issues) ｜ [阿凱老師許願池](https://cagoooo.github.io/Akai/wish/) |
+| 🏪 **Chrome 商店上架實戰避雷指南**（各縣市版送審必看） | [docs/CHROME-WEBSTORE-GUIDE.md](docs/CHROME-WEBSTORE-GUIDE.md) |
+| 📖 **阿凱老師教育工具集介紹頁與長文（#156）** | [工具介紹頁](https://cagoooo.github.io/Akai/tool/156/) ｜ [完整教學長文](https://cagoooo.github.io/Akai/blog/gongwen-autofill-156-tw-school-open-source/) |
+| 💬 **問題回報與縣市交流** | [GitHub Issues](https://github.com/cagoooo/tw-school-gongwen-autofill/issues) ｜ [GitHub Discussions](https://github.com/cagoooo/tw-school-gongwen-autofill/discussions) ｜ [阿凱老師許願池](https://cagoooo.github.io/Akai/wish/) |
 
 ---
 
@@ -45,8 +48,8 @@
 ### 1. 主辦公文一鍵簽辦・受會／會核快速會辦（組長＋六處室主任全支援）
 - **一鍵角色範例**：內建 **5 位組長**（資訊、教學、生教、事務、輔導）與 **6 位處室主任**（教務、學務、總務、輔導、人事、會計）去識別化設定範例，也可匯出／匯入 `.json` 設定檔讓校內同事一鍵套用。
 - **純本機關鍵字推薦範本**：依公文主旨關鍵字自動標出最可能用到的擬辦範本。
-- **公文編輯器自動填入**：自動新增便簽、設定檔號與案次號（遇 `306 分類號未立案` 立即停下，不重複存檔，並提示可能的案次號 `01`／`1` 寫法與一鍵存入設定）、選決行層級、寫入擬辦與活動 `{活動}` `{時間}` 變數、設定平行會辦。
-- **處室主任流程支援**：受會／會核分頁提供紫色 `✍ 會辦` 快速意見選單；`核稿` 預設支援自動傳送、`決行` 採選配開關（預設關閉）、`退回` 永遠禁止自動送出。
+- **公文編輯器自動填入**：自動新增便簽、設定檔號與案次號（遇 `306 分類號未立案` 立即停下，不重複存檔，並提示可能的案次號 `01`／`1` 寫法與一鍵存入設定）、選決行層級、寫入擬辦與 `{活動}` `{時間}` `{今日}` `{民國年}` 變數、設定平行會辦；便簽已經寫了不一樣的內容時會先問要不要換掉，按「取消」就不改也不送。
+- **處室主任流程支援**：受會／會核分頁提供紫色 `✍ 會辦` 快速意見選單，便簽已經有檔號時檔號與決行層級都不更動，只填意見；`核稿` 預設支援自動傳送、`決行` 採選配開關（預設關閉）、`退回` 永遠禁止自動送出。
 - **會辦／核稿意見可以自己設定**：設定頁「我的會辦／核稿意見」分會辦、核稿兩組，可改、可刪、可加；啟用後紫色選單只顯示這一區，不和擬辦範本混在一起；套用處室主任範例時意見也放這裡，不會換掉擬辦範本，沒設定過的老師維持原本選單，自動傳送一樣預設不勾。
 
 ### 2. 決行存查一鍵歸檔 ＋ 批次歸檔核對
@@ -59,7 +62,7 @@
 
 ### 3. 一鍵送校網無障礙公告（XOOPS ＋ NSS 雙校網系統・WCAG 2.2 AA / AAA 友善）
 - **免手動下載 PDF**：在公文清單點 `📤 送校網`，自動於記憶體抓取本文與附件並開啟貴校「新增公告」表單（XOOPS 學校貼學校首頁或處室網址即可自動偵測；**NSS 校網學校在設定頁貼貴校 `/nss/...` 公告頁網址即可直接開啟並整包帶入**）。
-- **NSS（New SiteServer）原生支援**：透過 `extension/nss.js` 與 MAIN world 橋接，自動填入發布者、標題、CKEditor 5 內文（自動攤平 `<ol>` 編號避免重複 `1. 2. 3.`）、同步顯示分類（支援動態偵測與手輸各校分類，**榮譽榜永不自動勾選**）、下架日期與逐列附件上傳；填完逐欄驗證，失敗時保留面板提醒補填。
+- **NSS（New SiteServer）原生支援**：透過 `extension/nss.js` 與 MAIN world 橋接，自動填入發布者、標題、CKEditor 5 內文（自動攤平 `<ol>` 編號避免重複 `1. 2. 3.`）、同步顯示分類（支援動態偵測與手輸各校分類，**榮譽榜永不自動勾選**；首頁有同名頁籤時不會誤點，「研習公告」也能對到貴校的「研習訊息」並告知實際選到哪一個）、下架日期與逐列附件上傳；填完逐欄驗證，失敗時保留面板提醒補填。
 - **開會通知單與寬字距解析**：支援一般函文、寬字距「主　旨：」與開會通知單完整欄位分段，並自動擷取附件 PDF 裡的報名 QR Code 網址。
 - **附檔語意命名過 AA**：自動從公文「附件」欄與 PDF 附件第 1～2 頁辨識真實標題，避開會被無障礙檢測退件的 `附件1`／`附件2`，另附一鍵快選標籤與 `↑／↓` 排序。
 - **其他校網也能用**：提供 **`〈/〉複製無障礙 HTML`** 與 **`📋 複製內文`**，直接貼到任何縣市校網編輯器皆符合無障礙格式（`<ol class="list-unstyled">`、不放裸網址、正確 `title`、Email 不加連結）。
@@ -67,9 +70,9 @@
 - **絕不自動按儲存／發布**：自動填完表單後交由老師核對畫面，確認無誤再由本人按下「儲存／發布」。
 
 ### 4. 純本機轉寄 Email・Google 日曆・行政小工具
-- **純本機一鍵轉寄（支援 `Alt+Shift+E`）**：記憶體直抓附件不塞滿下載資料夾，自動過濾操作手冊等干擾檔、自動標註 `【最速件】`／`【速件】`，支援常用轉寄群組（全形逗號自動修正，匯出設定檔時預設去除信箱保護隱私）。
+- **純本機一鍵轉寄（支援 `Alt+Shift+E`）**：記憶體直抓附件不塞滿下載資料夾，自動過濾操作手冊等干擾檔、自動標註 `【最速件】`／`【速件】`，長公文超過 Gmail 網址上限時改請您按 Ctrl+V 貼上完整內文、支援常用轉寄群組（全形逗號自動修正，匯出設定檔時預設去除信箱保護隱私）。
 - **零 API `📅 加入 Google 日曆`**：自動解析公文活動日期與地點，一鍵開啟預填好的 Google 日曆活動頁。
-- **清單效率工具**：`限辦日期` 紅橘黃到期提醒（巢狀表格安全，不誤抓收創日期）、`📥 存檔` 資料夾命名可於設定自選「文號在前／發文日期在前（精簡或完整主旨）／發文日期＋文號」、`📋 複製清單`、`📋 複製文號＋主旨`、窄螢幕 `▤ 精簡` 模式、純本機 `本月省 X 分` 統計膠囊（可查看明細與歸零）。
+- **清單效率工具**：`限辦日期` 紅橘黃到期提醒（巢狀表格安全，不誤抓收創日期；沒有電子檔的公文也會標示並列入複製清單）、`📥 存檔` 資料夾命名可於設定自選「文號在前／發文日期在前（精簡或完整主旨）／發文日期＋文號」、`📋 複製清單`、`📋 複製文號＋主旨`、窄螢幕 `▤ 精簡` 模式、純本機 `本月省 X 分` 統計膠囊（可查看明細與歸零）。
 - **本機 Word／Excel 自動轉 PDF（選用）**：附純 PowerShell + LibreOffice 的 Native Messaging 本機轉檔元件（`extension/native/`），把校網拒收的 `.docx`／`.xlsx` 自動轉成 `.pdf`。
 
 ---
@@ -107,9 +110,13 @@ flowchart LR
 | 縣市 | 版本 | 維護者 |
 |---|---|---|
 | 桃園市 | 本專案 | 阿凱老師 |
-| 高雄市 | [高雄版（feat/kaohsiung）](https://github.com/sj115566/tw-school-gongwen-autofill/tree/feat/kaohsiung) | [@sj115566](https://github.com/sj115566) |
-| 臺南市 | [臺南版・SPEED30 簽辦與批次歸檔（tn-school-gongwen-autofill）](https://github.com/imshikar/tn-school-gongwen-autofill) | [@imshikar](https://github.com/imshikar) |
-| 臺南市 | [臺南版・公文與教育公告送校網（tainan）](https://github.com/IceGGininder/tw-school-gongwen-autofill/tree/tainan) | [@IceGGininder](https://github.com/IceGGininder) |
+| 新北市 | [新北版・公務雲 SPEED 簽辦、會辦與 RPage 校網（ntpc-gongwen-autofill）](https://github.com/waibaba-fifi/ntpc-gongwen-autofill)｜[安裝與下載](https://github.com/waibaba-fifi/ntpc-gongwen-autofill#%E5%AE%89%E8%A3%9D%E8%88%87%E8%A8%AD%E5%AE%9A) | [@waibaba-fifi](https://github.com/waibaba-fifi) |
+| 臺中市 | [臺中版・ODIS／EDMS 簽辦、會辦、歸檔與校務系統公告（taichung）](https://github.com/jung915st/tw-school-gongwen-autofill/tree/taichung)｜[安裝與下載](https://github.com/jung915st/tw-school-gongwen-autofill/blob/taichung/taichung/README.md) | [@jung915st](https://github.com/jung915st) |
+| 彰化縣 | [彰化版・ODIS／EDMS 簽辦、轉寄、校網公告與教育處公告簽收（changhua）](https://github.com/hspsICT/tw-school-gongwen-autofill/tree/changhua)｜[安裝與下載](https://github.com/hspsICT/tw-school-gongwen-autofill/blob/changhua/changhua/README.md) | [@hspsICT](https://github.com/hspsICT) |
+| 高雄市 | [高雄版（feat/kaohsiung）](https://github.com/sj115566/tw-school-gongwen-autofill/tree/feat/kaohsiung)｜[安裝與下載](https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/docs/KAOHSIUNG-INSTALL.md) | [@sj115566](https://github.com/sj115566) |
+| 臺南市 | [臺南版・SPEED30 簽辦與批次歸檔（tn-school-gongwen-autofill）](https://github.com/imshikar/tn-school-gongwen-autofill)｜[安裝與下載](https://github.com/imshikar/tn-school-gongwen-autofill#-%E6%9C%AC%E6%A9%9F%E8%BC%89%E5%85%A5%E5%AE%89%E8%A3%9D) | [@imshikar](https://github.com/imshikar) |
+| 臺南市 | [臺南版・SPEED30 簽辦、檔號、批次歸檔與校網公告（tainan-gongwen）](https://github.com/mickey811teaching/tainan-gongwen)｜[安裝與下載](https://github.com/mickey811teaching/tainan-gongwen#-%E5%AE%89%E8%A3%9D%E6%96%B9%E5%BC%8F%E5%8F%B0%E5%8D%97) | [@mickey811teaching](https://github.com/mickey811teaching) |
+| 臺南市 | [臺南版・公文與教育公告送校網（tainan）](https://github.com/IceGGininder/tw-school-gongwen-autofill/tree/tainan)｜[安裝與下載](https://github.com/IceGGininder/tw-school-gongwen-autofill/blob/tainan/README.md#%E5%AE%89%E8%A3%9D) | [@IceGGininder](https://github.com/IceGGininder) |
 
 > 其他縣市的版本由該維護者開發與發布，本專案沒有實測，安裝與使用問題請洽該版本的維護者。改好自己縣市的版本後，歡迎開 Issue 告訴我們，我們會把連結加上來。
 
@@ -151,7 +158,7 @@ git clone https://github.com/cagoooo/tw-school-gongwen-autofill.git
 
 ## 🛠️ 本地開發與自動化測試
 
-前置需求：Node.js 24（或 20.19+、22.13+）、Python 3.10+（選用 Playwright 跑真實 Chromium 驗證）。
+前置需求：Node.js 24（或 22.13+）、Python 3.10+（選用 Playwright 跑真實 Chromium 驗證）。
 
 ```bash
 # 安裝開發與測試相依套件
@@ -179,6 +186,31 @@ node test/a11y-axe.js path/to/某公文_print.pdf path/to/某公文_ATTACH1.pdf
 - 改好自己縣市的版本想放上連結，或分享貴縣市系統的 DOM 結構 → 歡迎開 [新縣市適配討論 Issue](https://github.com/cagoooo/tw-school-gongwen-autofill/issues/new?template=new-county-adaptation.yml)
 - 遇到公文解析異常或欄位沒對上 → 歡迎填寫 [問題回報單](https://github.com/cagoooo/tw-school-gongwen-autofill/issues/new?template=bug-report.yml)（**提醒：上傳截圖或範例文字前請務必遮罩所有老師、長官與學生個資**）
 - 貢獻指南請見 [CONTRIBUTING.md](CONTRIBUTING.md)
+
+---
+
+## 💬 常見問題（FAQ）
+
+**Q：公文自動填入小幫手免費嗎？哪些學校可以直接安裝？**
+A：完全免費且採 MIT 開源授權。Chrome 線上應用程式商店版本針對桃園市公文整合資訊系統（ODIS／EDMS）以及桃園各校 XOOPS、NSS（New SiteServer）雙校網實測調校，桃園市各級學校行政組長、六處室主任與幹事安裝後就能直接設定使用。
+
+**Q：外掛會把公文傳給外部 AI 或雲端伺服器嗎？會不會讀取自然人憑證 PIN 碼？**
+A：不會。所有 PDF 解析、關鍵字範本推薦、無障礙 HTML 轉換與個人設定 100% 在自己的 Chrome 本機執行，不呼叫外部 AI，也不上傳至第三方伺服器；擴充功能永遠不讀取、不儲存、不代填任何自然人憑證 PIN 碼或登入密碼。
+
+**Q：按「送校網」會不會不小心把內部公文直接公開發布？**
+A：絕不會自動按儲存或發布。「送校網」只會填好符合 WCAG 2.2 無障礙格式的公告草稿、自動辨識附件 PDF 標題並提醒過期活動（榮譽榜永不自動勾選），發布前由承辦人親自核對確認。
+
+**Q：桃園以外的縣市（如高雄、臺南、新北、臺中、臺北）怎麼使用？**
+A：各縣市公文系統網址與表單結構不同，不能直接安裝桃園版；請先查看上方「各縣市版本」（目前已有新北版、臺中版、彰化版、高雄版與三套臺南版由在地夥伴維護）。尚未有版本的縣市可 Fork 本專案，沿用超過 60% 全台通用的 PDF 解析與無障礙轉檔核心，照 `docs/ADAPTATION-GUIDE.md` 對接貴縣市系統。
+
+**Q：校網不是 XOOPS 或 NSS，也能用無障礙轉檔嗎？**
+A：可以。使用面板內的「`</>` 複製無障礙 HTML」或「📋 複製內文」，即可把解析完成的無障礙格式直接貼到任意校網編輯器。
+
+**Q：怎麼推給同校其他處室的同事一起用？會不會連我的轉寄信箱也匯出？**
+A：設定頁內建 5 位組長與 6 位處室主任一鍵範例，也支援匯出／匯入 `.json` 設定檔；匯出時預設自動去除個人轉寄信箱清單以保護隱私。
+
+**Q：安裝前可以先試用看看操作流程嗎？**
+A：可以，直接打開 [免安裝線上互動練習場](https://cagoooo.github.io/tw-school-gongwen-autofill/simulator/)，用虛構公文與模擬系統畫面一步步走完一鍵簽辦、歸檔與送校網。
 
 ---
 

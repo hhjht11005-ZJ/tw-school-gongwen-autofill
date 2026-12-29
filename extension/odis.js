@@ -95,6 +95,11 @@
       .gw-sm-tpl.rec:hover { background: #fef9c3; }
       .gw-rec-pill { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 999px; background: #f59e0b; color: #fff; font-size: 11px; font-weight: 700; vertical-align: middle; }
       .gw-rec-note { font-size: 12px; color: #92400e; background: #fef9c3; border: 1px solid #fde047; border-radius: 6px; padding: 4px 8px; margin: 0 0 6px; }
+      .gw-sm-casewarn { font-size: 12px; line-height: 1.45; color: #78350f; background: #fffbeb; border: 1.5px solid #d97706; border-radius: 7px; padding: 6px 8px; margin: 0 0 6px; display: grid; gap: 5px; }
+      .gw-sm-casewarn-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .gw-sm-casebtn { border: 0; border-radius: 999px; padding: 3px 9px; background: #167942; color: #fff; font: 700 12px/1.3 "Microsoft JhengHei", sans-serif; cursor: pointer; }
+      .gw-sm-casebtn.skip { background: transparent; color: #78350f; border: 1px solid #d97706; font-weight: 600; }
+      .gw-sm-firstguard { font-size: 11.5px; line-height: 1.45; color: #1e3a8a; background: #eff6ff; border: 1px solid #93c5fd; border-radius: 6px; padding: 5px 7px; margin: -2px 0 6px; }
       .gw-modal-back { position: fixed; inset: 0; z-index: 2147483050; background: rgba(15, 23, 42, .48); display: flex; align-items: center; justify-content: center; padding: 16px; }
       .gw-modal { width: min(680px, 100%); max-height: 88vh; overflow: hidden; display: flex; flex-direction: column; background: #fff; color: #1e293b; border-radius: 12px; box-shadow: 0 18px 46px rgba(0,0,0,.35); font: 14px/1.55 "Microsoft JhengHei", sans-serif; text-align: left; }
       .gw-modal-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: #1e3a8a; color: #fff; font-size: 16px; font-weight: 700; }
@@ -458,7 +463,7 @@
     }
 
     // 3. 次優先：直接放在公文清單表格正上方
-    const firstBtn = doc.querySelector('.gw-btns');
+    const firstBtn = doc.querySelector('.gw-btns') || listRows(doc)[0];
     const tbl = firstBtn && firstBtn.closest('table');
     if (tbl && tbl.parentElement) return { kind: 'before', el: tbl };
 
@@ -466,7 +471,9 @@
     return { kind: 'float', el: doc.body };
   }
   function placeToggle(doc) {
-    if (doc.querySelector('.gw-toggle') || !doc.querySelector('.gw-btns')) return;
+    if (doc.querySelector('.gw-toggle')) return;
+    // 整頁都是沒有電子檔的公文時，也要有工具列（複製清單）；只限公文清單頁
+    if (!doc.querySelector('.gw-btns') && !(/USER_LIST_WORK/i.test(location.pathname) && listRows(doc).length)) return;
     const btn = doc.createElement('button');
     btn.type = 'button';
     btn.className = 'gw-toggle';
@@ -807,15 +814,9 @@
         if (it) it.include = cb.checked;
       });
     });
-    const buildUrls = () => {
-      const to = toInput.value.trim();
-      const su = subjInput.value.trim() || draft.subject;
-      const body = draft.plainBody.length > 1500 ? draft.plainBody.slice(0, 1480) + '\n…（完整內容請點「複製內文」貼上）' : draft.plainBody;
-      return {
-        gmail: `https://mail.google.com/mail/?view=cm&fs=1${to ? '&to=' + encodeURIComponent(to) : ''}&su=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`,
-        mailto: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`,
-      };
-    };
+    const mailUrl = (kind, copied) => globalThis.GW_MAIL_URL(kind, {
+      to: toInput.value.trim(), subject: subjInput.value.trim() || draft.subject, body: draft.plainBody, copied,
+    });
     const calBtn = back.querySelector('#gw-em-cal');
     if (calBtn && draft.calendar && draft.calendar.url) {
       calBtn.addEventListener('click', () => {
@@ -865,15 +866,18 @@
       });
     });
     back.querySelector('#gw-em-gmail').addEventListener('click', async () => {
-      await copyRichEmail(draft);
+      const copied = await copyRichEmail(draft);
       markEmailUsed();
-      window.open(buildUrls().gmail, '_blank', 'noopener');
-      status.textContent = '✓ 已開啟 Gmail 並預填主旨／內文（完整排版內文也已先複製好！）';
+      const m = mailUrl('gmail', copied);
+      window.open(m.url, '_blank', 'noopener');
+      status.textContent = m.full ? `✓ 已開啟 Gmail 並預填主旨／內文${copied ? '（完整排版內文也已先複製好！）' : ''}` : `✓ 已開啟 Gmail。${m.note}`;
     });
     back.querySelector('#gw-em-mailto').addEventListener('click', async () => {
-      await copyRichEmail(draft);
+      const copied = await copyRichEmail(draft);
       markEmailUsed();
-      location.href = buildUrls().mailto;
+      const m = mailUrl('mailto', copied);
+      location.href = m.url;
+      status.textContent = m.full ? '✓ 已開啟預設信箱並預填主旨／內文' : `✓ 已開啟預設信箱。${m.note}`;
     });
     doc.body.appendChild(back);
     releaseFocus = trapFocus(back, triggerEl);
@@ -1147,13 +1151,21 @@
     const d = new Date(Number(m[1]) + 1911, Number(m[2]) - 1, Number(m[3]));
     return isNaN(d) ? null : d;
   }
+  // 清單上的每一件公文。沒有電子檔的公文（紙本來文、自創簽稿）不會有外掛按鈕，但限辦提醒和複製清單不能漏掉（2026-12-28 彰化版先發現）
+  function listRows(doc) {
+    const rows = new Set([...doc.querySelectorAll('.gw-btns')].map((w) => w.closest('tr')).filter(Boolean));
+    for (const el of doc.querySelectorAll(`${SEL_EDMS_OPEN}, ${SEL_GDMS_MSG}, td[onclick*="OpenPopMenuUser("]`)) {
+      const tr = el.closest('tr');
+      if (tr && !rows.has(tr) && !tr.querySelector('table') && rowMeta(tr).docNo) rows.add(tr);
+    }
+    return [...rows].sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)); // 照畫面上的順序
+  }
   function markDueDates(doc) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    // 只看真正包含 .gw-btns 的「最內層資料列」，絕不掃到包住整張表格的外層排版 <tr>
-    for (const w of doc.querySelectorAll('.gw-btns')) {
-      const tr = w.closest('tr');
-      if (!tr || tr.querySelector('table')) continue;
+    // 只看「最內層資料列」，絕不掃到包住整張表格的外層排版 <tr>
+    for (const tr of listRows(doc)) {
+      if (tr.querySelector('table')) continue;
       const ci = colIndex(tr, /^限辦日期$/) >= 0 ? colIndex(tr, /^限辦日期$/) : colIndex(tr, /限辦日期|辦理期限/);
       if (ci < 0 || !tr.cells[ci]) continue;
       const td = tr.cells[ci];
@@ -1187,9 +1199,7 @@
   }
   function buildPageSummaryLines(doc) {
     const out = [];
-    for (const w of doc.querySelectorAll('.gw-btns')) {
-      const tr = w.closest('tr');
-      if (!tr) continue;
+    for (const tr of listRows(doc)) {
       const mt = rowMeta(tr);
       const ci = colIndex(tr, /^限辦日期$/) >= 0 ? colIndex(tr, /^限辦日期$/) : colIndex(tr, /限辦日期|辦理期限/);
       const dueM = ci >= 0 && tr.cells[ci] ? ((tr.cells[ci].textContent || '').trim().match(/^\d{2,3}\/\d{1,2}\/\d{1,2}/) || [])[0] || '' : '';
@@ -1255,6 +1265,20 @@
     const bar = doc.getElementById('gw-batch-bar');
     if (bar) bar.remove();
   }
+  function formatBatchEta(state) {
+    if (!state || !state.active || state.paused) return '';
+    const rem = (state.queue || []).length;
+    if (rem <= 0) return '';
+    const perMs = (Number(state.timedCount) >= 1 && Number(state.avgMs) > 0)
+      ? Math.max(5000, Number(state.avgMs) + 2000)
+      : 10000;
+    const sec = Math.max(5, Math.round((rem * perMs) / 1000));
+    if (sec < 60) return `約剩 ${sec} 秒`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (m >= 10 || s < 10) return `約剩 ${m} 分鐘`;
+    return `約剩 ${m} 分 ${s} 秒`;
+  }
   function renderBatchBar(doc, state) {
     let bar = doc.getElementById('gw-batch-bar');
     if (!state || !state.active) { if (bar) bar.remove(); return; }
@@ -1269,10 +1293,15 @@
     const unsureN = (state.unsure || []).length;
     const total = doneN + unsureN + (state.queue || []).length;
     const progress = `已完成 ${doneN}/${total} 件${unsureN ? `，待確認 ${unsureN} 件` : ''}`;
+    const eta = formatBatchEta(state);
     const msg = state.paused
       ? `⏸ 批次歸檔已暫停（${progress}）${state.reason ? '：' + state.reason : ''}`
-      : `🗄 批次歸檔進行中：${progress}${state.current ? '，正在處理 ' + state.current : ''}`;
-    bar.innerHTML = `<div><b>${esc(msg)}</b></div><div style="display:flex;gap:6px;">
+      : `🗄 批次歸檔進行中：${progress}${state.current ? '，正在處理 ' + state.current : ''}${eta ? `（${eta}）` : ''}`;
+    const retryHtml = state.paused && state.current
+      ? '<button type="button" class="gw-mbtn" id="gw-bb-retry" title="確認這一件還沒歸檔、讀卡機正常後，重新送出目前這一件">🔁 重試這一件</button>'
+      : '';
+    bar.innerHTML = `<div><b>${esc(msg)}</b></div><div style="display:flex;gap:6px;flex-wrap:wrap;">
+      ${retryHtml}
       <button type="button" class="gw-mbtn pri" id="gw-bb-resume" title="${state.paused ? '這一件會列入「待確認」，不會重送' : '重新檢查進度並續送下一件'}">${state.paused ? '▶ 看過了，繼續下一件' : '▶ 檢查並續送'}</button>
       <button type="button" class="gw-mbtn danger" id="gw-bb-stop">停止批次</button>
     </div>`;
@@ -1284,6 +1313,42 @@
       try { await chrome.storage.local.remove([BATCH_FOLLOWUP_KEY, BATCH_EXPAND_KEY]); } catch (e) { /* ignore */ }
       stopArchiveBatch(doc);
     });
+    const retry = bar.querySelector('#gw-bb-retry');
+    if (retry) {
+      retry.addEventListener('click', async () => {
+        if (!state.paused || !state.current) return;
+        const candsNow = getArchiveCandidates(doc);
+        const liveHit = candsNow.find((c) => c.docNo === state.current);
+        const pageInfoNow = getPaginationInfo(doc);
+        if (!liveHit && !pageInfoNow.canExpand && isCommitTableLoaded(doc)) {
+          const updated = {
+            ...state,
+            reason: `文號 ${state.current} 已不在清單上，無法重試（若已歸檔完成，請點「▶ 看過了，繼續下一件」）`,
+            ts: Date.now(),
+          };
+          await chrome.storage.local.set({ [BATCH_KEY]: updated });
+          renderBatchBar(doc, updated);
+          return;
+        }
+        clearBatchNextTimer();
+        await chrome.storage.local.remove(['archiveSubmitted', 'pendingArchive']);
+        const next = {
+          ...state,
+          paused: false,
+          reason: '',
+          diag: '',
+          letGo: '',
+          reloadedFor: '',
+          reExpandedFor: '',
+          dispatched: false,
+          dispatchedTs: 0,
+          stepTs: Date.now(),
+          ts: Date.now(),
+        };
+        await chrome.storage.local.set({ [BATCH_KEY]: next });
+        tickArchiveBatch(doc);
+      });
+    }
     const resume = bar.querySelector('#gw-bb-resume');
     if (resume) {
       resume.addEventListener('click', async () => {
@@ -1360,6 +1425,15 @@
       const confirmedByExit = !!(subMatched && sub.closed && tableLoaded && !listed && !pageInfo.canExpand);
       let nextDelay = (st.done || []).length ? 2000 : 1200;
       const settle = async (key) => {
+        if (key === 'done') {
+          const dur = Date.now() - Number(st.dispatchedTs || st.stepTs || 0);
+          if (dur >= 1000 && dur <= 120000) {
+            const prevN = Number(st.timedCount) || 0;
+            const prevAvg = Number(st.avgMs) || 0;
+            st.timedCount = prevN + 1;
+            st.avgMs = Math.round((prevAvg * prevN + dur) / st.timedCount);
+          }
+        }
         st[key] = [...new Set([...(st[key] || []), st.current])];
         st.queue = (st.queue || []).filter((q) => q.docNo !== st.current);
         Object.assign(st, { current: '', dispatched: false, dispatchedTs: 0, paused: false, reason: '', diag: '', letGo: '', reloadedFor: '', reExpandedFor: '', ts: Date.now() });
@@ -1684,13 +1758,14 @@
     const baseT = globalThis.GW_SIGN_TEMPLATES || [];
     // 紫色「✍ 會辦」：設定過「我的會辦／核稿意見」就只顯示那一區，還沒設定的維持原本選單
     const mine = isReview ? globalThis.GW_REVIEW_TEMPLATES : null;
-    const T = mine ? [...mine.co, ...mine.check] : isReview ? [...(globalThis.GW_DEFAULT_REVIEW_TEMPLATES || []), ...baseT] : baseT;
+    const T = mine ? [...mine.co, ...mine.check] : isReview ? [...(globalThis.GW_DEFAULT_REVIEW_TEMPLATES || []), ...(globalThis.GW_CONFIGURED ? baseT : [])] : baseT;
     const groupHead = (i) => (mine && (i === 0 || T[i].kind !== T[i - 1].kind) ? `<div class="gw-sm-g">${T[i].kind === 'co' ? '會辦意見' : '核稿意見'}</div>` : '');
     const C = globalThis.GW_FILE_CLASSES || [];
     const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const meta = rowMeta(tr);
     const docNo = meta.docNo;
-    const ready = isReview ? (C.length > 0 || !!(globalThis.GW_CONFIGURED)) : (!!globalThis.GW_CONFIGURED && baseT.length && C.length);
+    // 會辦只填意見，沒設定常用檔號也能用；主辦簽辦一定要有檔號
+    const ready = isReview ? T.length > 0 : (!!globalThis.GW_CONFIGURED && baseT.length && C.length);
     const hccg = globalThis.GW_HCCG || null;
     const triage = globalThis.GW_HCCG_TRIAGE ? globalThis.GW_HCCG_TRIAGE.evaluateRow(tr, meta, isReview ? [] : T) : null;
     const isRed = !!(triage && triage.blockAutoSend);
@@ -1711,17 +1786,32 @@
         : `<div class="gw-red-warn">🛑 紅旗公文（${esc(triage.reasons.join('、'))}）：已強制鎖定不自動傳送，請先詳閱公文後手動送出。</div>`;
     m.innerHTML = `<div class="gw-sm-h">✍ ${esc(docNo)} ${isReview ? '會辦／核稿意見' : '簽辦（自動填便簽）'}</div>
       ${ready ? `${warnHtml}${rec ? `<div class="gw-rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : ''}
+      <div class="gw-sm-casewarn-slot"></div>
       <label class="gw-sm-auto"><input type="checkbox" name="gw-auto" ${defaultAuto ? 'checked' : ''} ${isRed ? 'disabled' : ''}> 填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}）</label>
+      <div class="gw-sm-firstguard-slot"></div>
       ${C.length ? `<div class="gw-sm-cls">${C.map((c, i) => `<label><input type="radio" name="gw-cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('')}</div>` : ''}
+      ${isReview ? '<p class="gw-sm-auto gw-sm-keep">便簽已經有檔號時，檔號和決行層級都不更動，只填意見</p>' : ''}
       ${T.map((t, i) => `${groupHead(i)}<button type="button" class="gw-sm-tpl${rec && rec.index === i ? ' rec' : ''}" data-i="${i}">${rec && rec.index === i ? '<span class="gw-rec-pill">推薦</span>' : ''}${esc(t.label)}<small>${esc(t.level)}${esc(coTag(t))}</small></button>`).join('')}
       <button type="button" class="gw-sm-tpl gw-sm-setup"><small>⚙ 修改${isReview ? '會辦／核稿意見' : '我的範本'}與檔號（遇 306 未立案點這裡改）${EXT_VER ? '・v' + EXT_VER : ''}</small></button>`
     : `<p class="gw-sm-auto">第一次使用，請先填寫自己的常用擬辦內容和檔號。</p>
       <button type="button" class="gw-sm-tpl gw-sm-setup">⚙ 填寫我的設定<small>只要填一次</small></button>`}
       <button type="button" class="gw-sm-x" aria-label="關閉">✕</button>`;
+    let firstSignGuardActive = false;
+    let autoTouched = false;
+    const autoInput = m.querySelector('input[name=gw-auto]');
+    if (autoInput) {
+      autoInput.addEventListener('change', () => {
+        autoTouched = true;
+        firstSignGuardActive = false;
+        const fgSlot = m.querySelector('.gw-sm-firstguard-slot');
+        if (fgSlot) fgSlot.textContent = '';
+      });
+    }
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) m.addEventListener(ev, (e) => e.stopPropagation());
     m.addEventListener('click', async (e) => {
       e.stopPropagation();
       if (e.target.closest('.gw-sm-x')) return closeSignMenu(true);
+      if (e.target.closest('.gw-sm-casewarn')) return;
       if (e.target.closest('.gw-sm-setup')) {
         closeSignMenu();
         try { chrome.runtime.sendMessage({ type: 'GW_OPEN_OPTIONS' }); } catch (err) { /* 擴充功能剛更新 */ }
@@ -1745,10 +1835,10 @@
       const pencil = tr.querySelector(SEL_EDMS_OPEN);
       if (!pencil) { b.textContent = '找不到這列的「公文製作」按鈕'; return; }
       const autoSend = isRed ? false : !!(m.querySelector('input[name=gw-auto]') || {}).checked;
+      const shouldSaveAuto = !isReview && !isRed && (!firstSignGuardActive || autoTouched || autoSend);
       try {
-        // 「自動傳送」的記憶只給主辦簽辦且非紅旗／未缺主旨用；會辦一律預設不勾，紅旗列也不覆寫使用者偏好
-        const pendingSign = { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], reviewKind: t.kind || '', fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND };
-        await chrome.storage.local.set((isReview || isRed) ? { pendingSign } : { signAutoSend: autoSend, pendingSign });
+        // 「自動傳送」的記憶只給主辦簽辦且非紅旗／未缺主旨用；會辦一律預設不勾；新手試跑安全帶沒手動切換前不鎖死 signAutoSend: false
+        await chrome.storage.local.set({ ...(shouldSaveAuto ? { signAutoSend: autoSend } : {}), pendingSign: { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], review: isReview, reviewKind: t.kind || '', fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND } });
       } catch (err) {
         if (isCtxInvalid(err)) { showReloadCard(doc); closeSignMenu(); return; }
         b.textContent = '擴充功能已更新，請重新整理公文系統'; return;
@@ -1761,15 +1851,88 @@
     doc.body.appendChild(m);
     signMenu = m; // 記下開著的選單，✕／Esc／點外面才關得掉（v1.4.0～v1.8.3 漏寫，✕ 按了沒反應）
     signAnchor = anchor;
-    // 主辦公文「自動傳送」依縣市預設（新竹市預設不勾，他縣市預設打勾），會辦／會核與紅旗公文一律鎖定不勾
-    if (!isReview) {
+    // 主辦公文：新竹市版預設不勾；他縣市老用戶預設打勾、新手啟用第 1 份試跑安全帶；紅旗公文一律鎖定不勾；並檢查貴校案次號格式
+    if (!isReview && ready) {
       try {
-        chrome.storage.local.get('signAutoSend').then((r) => {
+        chrome.storage.local.get(['signAutoSend', 'gwSignSuccessCount', 'gwStats', 'gwSchoolCaseStyle', 'gwCaseStyleDismissed']).then((r) => {
+          if (!m.isConnected) return;
+          const st = r || {};
           const cb = m.querySelector('input[name=gw-auto]');
-          if (!cb) return;
-          if (isRed) { cb.checked = false; cb.disabled = true; }
-          else if (hccg && hccg.defaultAutoSend === false) { cb.checked = r.signAutoSend === true; }
-          else { cb.checked = r.signAutoSend !== false; }
+          const isHccgSafe = !!(hccg && hccg.defaultAutoSend === false);
+          const guard = !isHccgSafe && !!(globalThis.GW_FIRST_SIGN_GUARD && globalThis.GW_FIRST_SIGN_GUARD(st));
+          firstSignGuardActive = guard;
+          if (cb) {
+            if (isRed) {
+              cb.checked = false;
+              cb.disabled = true;
+            } else if (!autoTouched) {
+              cb.checked = isHccgSafe ? (st.signAutoSend === true) : (typeof st.signAutoSend === 'boolean' ? st.signAutoSend : !guard);
+            }
+          }
+          const fgSlot = m.querySelector('.gw-sm-firstguard-slot');
+          if (fgSlot && guard && !autoTouched && !isRed) {
+            const box = doc.createElement('div');
+            box.className = 'gw-sm-firstguard';
+            box.textContent = '🔰 首次試跑保護：第 1 份先填好便簽不自動傳送，確認貴校檔號／案次號正確後手動存一次即可（也可自行勾選，成功 1 份後自動恢復勾選）';
+            fgSlot.appendChild(box);
+          }
+          const cs = globalThis.GW_CASE_STYLE;
+          const schoolStyle = st.gwSchoolCaseStyle && st.gwSchoolCaseStyle.style;
+          const slot = m.querySelector('.gw-sm-casewarn-slot');
+          if (slot && cs && schoolStyle && st.gwCaseStyleDismissed !== schoolStyle) {
+            const bad = cs.findMismatches(C, schoolStyle);
+            if (bad.length) {
+              const sample = cs.sampleOf(schoolStyle);
+              const warn = doc.createElement('div');
+              warn.className = 'gw-sm-casewarn';
+              const txt = doc.createElement('div');
+              txt.textContent = `💡 偵測到貴校已辦公文案次號為${cs.labelOf(schoolStyle)}，目前設定有 ${bad.length} 組位數不同，簽辦可能遇 306 未立案`;
+              const act = doc.createElement('div');
+              act.className = 'gw-sm-casewarn-act';
+              const fixBtn = doc.createElement('button');
+              fixBtn.type = 'button';
+              fixBtn.className = 'gw-sm-casebtn';
+              fixBtn.textContent = `✨ 一鍵改成貴校格式（${sample}）`;
+              fixBtn.addEventListener('click', async (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                try {
+                  const cur = await chrome.storage.local.get('gwConfig');
+                  const prev = (cur && cur.gwConfig) || {};
+                  const src = Array.isArray(prev.classes) && prev.classes.length ? prev.classes : C;
+                  const nextClasses = cs.applyToClasses(src, schoolStyle);
+                  const nextCfg = {
+                    version: 1,
+                    ...prev,
+                    classes: nextClasses,
+                    templates: (Array.isArray(prev.templates) && prev.templates.length) ? prev.templates : baseT.map((x) => ({ ...x })),
+                    updatedAt: new Date().toISOString(),
+                  };
+                  await chrome.storage.local.set({ gwConfig: nextCfg });
+                  if (globalThis.GW_APPLY_CONFIG) globalThis.GW_APPLY_CONFIG(nextCfg);
+                  warn.textContent = `✓ 已把檔號案次號全部改為貴校格式（${sample}），放心簽辦！`;
+                  warn.style.background = '#dcfce7';
+                  warn.style.borderColor = '#16a34a';
+                  warn.style.color = '#14532d';
+                } catch (err) {
+                  txt.textContent = '⚠ 更新失敗，請到「⚙ 我的設定」修改案次號後儲存';
+                }
+              });
+              const skipBtn = doc.createElement('button');
+              skipBtn.type = 'button';
+              skipBtn.className = 'gw-sm-casebtn skip';
+              skipBtn.textContent = '先略過';
+              skipBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                warn.remove();
+                try { chrome.storage.local.set({ gwCaseStyleDismissed: schoolStyle }); } catch (err) { /* ignore */ }
+              });
+              act.append(fixBtn, skipBtn);
+              warn.append(txt, act);
+              slot.appendChild(warn);
+            }
+          }
         });
       } catch (e) { /* ignore */ }
     }

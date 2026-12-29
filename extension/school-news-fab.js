@@ -45,7 +45,7 @@
   // preferDept：老師在設定頁指定的處室編號。有指定處室（或正在看某處室頁）卻找不到該處室的編號時，回傳空網址，不猜別的處室
   function findNewsCreateUrl(preferOffice, preferDept) {
     const curDept = q.get('department_id') || '';
-    // 1. 畫面上若已登入並直接有「新增公告」連結，優先拿與目前處室或設定處室相符的（最準確）
+    // 1. 先收集畫面上的「新增公告」連結（登入後才有）
     const direct = [];
     for (const a of document.querySelectorAll('a[href*="op=school_content_create"]')) {
       const abs = toAbs(a.getAttribute('href'));
@@ -56,12 +56,7 @@
         } catch (e) { /* ignore */ }
       }
     }
-    if (direct.length) {
-      const hitDirect = (curDept && direct.find((x) => x.d === curDept))
-        || (preferDept ? direct.find((x) => x.d === preferDept) : direct[0]);
-      if (hitDirect) return { url: hitDirect.abs, confident: true };
-    }
-    // 2. 否則若本頁是校園公告相關頁（all_news、type=news、或有公告列表連結），從公告連結抽出 department_id + page_id
+    // 2. 若本頁是校園公告相關頁（all_news、type=news、或有公告列表連結），從公告連結抽出 department_id + page_id
     const candidates = [];
     let officeDept = '';
     let bestScore = 0;
@@ -86,6 +81,18 @@
           candidates[isMenu ? 'unshift' : 'push']({ host: p.host, pathname: p.pathname, d, pg });
         }
       } catch (e) { /* ignore */ }
+    }
+    // 選單沒寫處室名稱時：正在看的處室頁，標題結尾（某某國小 - 總務處）就是處室
+    const titleParts = document.title.split(/\s+-\s+/);
+    if (!officeDept && preferOffice && curDept && titleParts.length > 1 && officeMatchScore(titleParts.pop(), preferOffice)) officeDept = curDept;
+    // 3. 有「新增公告」連結就優先用（最準確）。但看得到連結只代表有權限，不代表是老師的處室，
+    //    逛到別的處室時按鈕照給、不默默記住；好幾個處室都有連結又對不上時不猜
+    if (direct.length) {
+      const onlyOne = new Set(direct.map((x) => x.d)).size === 1;
+      const hitDirect = (curDept && direct.find((x) => x.d === curDept))
+        || (preferDept ? direct.find((x) => x.d === preferDept)
+          : (officeDept && direct.find((x) => x.d === officeDept)) || (onlyOne ? direct[0] : null));
+      if (hitDirect) return { url: hitDirect.abs, confident: preferOffice ? hitDirect.d === officeDept : onlyOne };
     }
     const isNewsPage = op === 'all_news' || pageType === 'news' || candidates.length > 0;
     if (!isNewsPage || !candidates.length) return { url: '', confident: false };

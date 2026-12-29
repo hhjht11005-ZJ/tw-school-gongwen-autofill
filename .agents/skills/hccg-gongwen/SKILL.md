@@ -19,14 +19,14 @@ description: >-
 - **School website (NSS / New SiteServer)**: `https://*.hc.edu.tw/nss/*`
   - Uses shared `extension/nss.js` + `extension/panel.js` + `extension/bridge-main.js`
   - Always recommend department announcement pages (e.g. `/nss/s/main/p/staff1`), not the homepage (`/nss/s/main/p/index`).
-- **Upstream sync**: Merged up to `cagoooo/tw-school-gongwen-autofill` `v1.9.84` (keeps `isEdmsSender` matching both `tycg` and `hccg`).
+- **Upstream sync**: Merged up to `cagoooo/tw-school-gongwen-autofill` `v1.9.97` (keeps `isEdmsSender` matching both `tycg` and `hccg`, `v1.9.91` wait-for-save before send / case-style detection / blank editor guard, and `v1.9.94` NSS `watchMenu` background-element guard for both category & publisher + `CATEGORY_ALIASES` + `categoryNote`).
 
 ## Repository & County Isolation Rules
 
 - Register Hsinchu City in `tools/counties.json` under `hccg` (`filePrefix: "hccg-"`, `hosts: ["hc.edu.tw", "hccg.gov.tw"]`).
 - Place Hsinchu-specific extension code in `extension/hccg-*.js`:
   - `extension/hccg-config.js`: domains, `defaultAutoSend: false`, 4 fixed routine templates, share guide (warns NOT to attach `.bat` in Gmail — use school NAS, Google Drive link, or LINE).
-  - `extension/hccg-triage.js`: pure local red/yellow/green triage engine and row badge UI (two-tier protection: expanded red flags covering `不適任`/`留職停薪`/`性別事件`/`敘獎`/`防火牆`/`系統移轉`/`配合測試`/`派員`/`提供場地`/`補正`/`請修正`/`依限`/`文到日內`/`特別件`, `GREEN_GUARD_RE` downgrading `修正案`/`落實辦理`/`請依規定辦理`/`依計畫執行`/`錄取人員`/`惟…` to yellow, excludes the agency column and `…前報名`/`…前完成報名` false positives, supports `requireSubject: true` lock, and `decorateRow(..., { isReview, redOnly })`).
+  - `extension/hccg-triage.js`: pure local red/yellow/green triage engine and row badge UI (two-tier protection: expanded red flags covering `不適任`/`留職停薪`/`性別事件`/`敘獎`/`防火牆`/`系統移轉`/`配合測試`/`派員`/`選派`/`回傳`/`提供場地`/`補正`/`請修正`/`依限`/`文到日內`/`特別件`/`通報衛生局`/`疫調`, excludes plain `主計處` and `衛生局` agency mentions, `GREEN_GUARD_RE` downgrading `修正案`/`落實辦理`/`請依規定辦理`/`依計畫執行`/`錄取人員`/`惟…` to yellow, strips `.gw-due-pill` along with injected badges and excludes the agency column and `…前報名`/`…前完成報名` false positives, supports `requireSubject: true` lock, and `decorateRow(..., { isReview, redOnly })`).
 - Place Hsinchu tests in `test/hsinchu-*.js` and docs in `docs/HSINCHU-*.md`.
 - Keep Hsinchu `content_scripts` in separate manifest blocks with only `hc.edu.tw` / `hccg.gov.tw` matches so `tools/county_pack.py check` continues to strip them cleanly for the Taoyuan baseline build.
 - Keep `extension/` (excluding `vendor/`) free of `桃園` text while keeping truthful MIT author attribution.

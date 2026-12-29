@@ -10,6 +10,27 @@
   'use strict';
   const E = root.GW_EDITION || {};
   const D = E.defaults || {};
+  // 轉寄的寫信網址（清單與公文製作視窗共用）。中文每個字放進網址要 9 個字元，太長會打不開：
+  // Gmail 超過約 8,200 字元會回 400；還沒登入時要先轉去登入頁，7,800 就會失敗（2026-12-28 實測，彰化版先發現）。
+  // 預設信箱由 Windows 交給郵件軟體開啟，彰化版實測超過約 2,000 字元就不穩，所以抓更短。
+  // 放不下時不放半截內文（再貼完整版會重複），改放一行提示，請老師貼上已經複製好的完整內文
+  const MAIL_MAX = { gmail: 7000, mailto: 1900 };
+  root.GW_MAIL_URL = (kind, { to = '', subject = '', body = '', copied = false }) => {
+    const e = encodeURIComponent;
+    const make = (t, s, b) => (kind === 'mailto' ? `mailto:${e(t)}?subject=${e(s)}&body=${e(b)}`
+      : `https://mail.google.com/mail/?view=cm&fs=1${t ? '&to=' + e(t) : ''}&su=${e(s)}&body=${e(b)}`);
+    const tip = copied ? '（內文較長，已經幫您複製好了：請刪掉這一行，按 Ctrl+V 貼上）' : '（內文較長：請回公文系統按「複製內文」，再貼到這裡）';
+    const tries = [[to, subject, body], [to, subject, tip], ['', subject, tip], ['', [...subject].slice(0, 80).join(''), tip]];
+    const i = tries.findIndex((x) => make(...x).length <= MAIL_MAX[kind]);
+    const k = i < 0 ? tries.length - 1 : i;
+    const note = [
+      k > 0 && (copied ? '內文較長放不進去，完整內文已經複製好，請在信裡按 Ctrl+V 貼上' : '內文較長放不進去，請按「複製內文」再貼到信裡'),
+      k > 1 && to && '收件人太多沒有帶入，請自己貼上',
+      k > 2 && '主旨太長只帶入前面一段',
+    ].filter(Boolean).join('；');
+    return { url: make(...tries[k]), full: k === 0, note };
+  };
+
   function normCoUnits(t) {
     if (t && Array.isArray(t.coUnits)) {
       return t.coUnits
@@ -147,6 +168,80 @@
     return best ? { index: best.index, label: best.label, reason: best.reason } : null;
   };
 
+  // 各校案次號格式工具（純本機：只記樣式 padded=01 / unpadded=1，絕不存文號、分類號或公文文字）
+  function detectCaseStyle(caseNo) {
+    const s = String(caseNo || '').trim();
+    if (/^0\d+$/.test(s)) return 'padded';
+    if (/^[1-9]$/.test(s)) return 'unpadded';
+    return '';
+  }
+  function convertCaseNo(caseNo, targetStyle) {
+    const s = String(caseNo || '').trim();
+    if (targetStyle === 'unpadded' && /^0\d+$/.test(s)) return s.replace(/^0+/, '') || '1';
+    if (targetStyle === 'padded' && /^[1-9]$/.test(s)) return '0' + s;
+    return s;
+  }
+  function findCaseStyleMismatches(list, style) {
+    if (!style || !Array.isArray(list)) return [];
+    return list.filter((c) => {
+      if (!c || !String(c.cls || '').trim()) return false;
+      const cur = String(c.caseNo || '01').trim() || '01';
+      return convertCaseNo(cur, style) !== cur;
+    });
+  }
+  function applyCaseStyleToClasses(list, style) {
+    if (!style || !Array.isArray(list)) return Array.isArray(list) ? list.map((c) => ({ ...c })) : [];
+    return list.map((c) => {
+      const cur = String((c && c.caseNo) || '01').trim() || '01';
+      return { ...c, caseNo: convertCaseNo(cur, style) };
+    });
+  }
+  // 只看「便簽」上已帶出保存年限的檔號（略過來文正文，避免誤拿發文機關的案次號格式）
+  function extractCaseStyleFromDocs(docs) {
+    for (const d of docs || []) {
+      if (!d) continue;
+      let clsText = '';
+      let keepText = '';
+      try {
+        const liCls = d.querySelector && d.querySelector('ol#檔號 li[data-bullet*="檔"]');
+        const liKeep = d.querySelector && d.querySelector('ol#檔號 li[data-bullet*="保存年限"]');
+        if (liCls) clsText = (liCls.textContent || '').trim();
+        if (liKeep) keepText = (liKeep.textContent || '').trim();
+      } catch (e) { /* ignore */ }
+      if (clsText && keepText) {
+        const m = clsText.match(/\d{2,3}\s*\/\s*\d{1,6}\s*\/\s*(\d{1,4})/);
+        const style = m ? detectCaseStyle(m[1]) : '';
+        if (style) return { style, sample: style === 'unpadded' ? '1' : '01' };
+      }
+      const txt = String((d.body && (d.body.innerText || d.body.textContent)) || '');
+      if (!txt || /受\s*文\s*者|發\s*文\s*字\s*號/.test(txt)) continue;
+      if (!/便\s*簽|擬\s*辦/.test(txt)) continue;
+      if (!/保存年限\s*[：:]\s*\S+/.test(txt)) continue;
+      const m = txt.match(/檔\s*號\s*[：:]\s*\d{2,3}\s*\/\s*\d{1,6}\s*\/\s*(\d{1,4})/);
+      const style = m ? detectCaseStyle(m[1]) : '';
+      if (style) return { style, sample: style === 'unpadded' ? '1' : '01' };
+    }
+    return null;
+  }
+  root.GW_CASE_STYLE = {
+    detectStyle: detectCaseStyle,
+    convertCaseNo,
+    findMismatches: findCaseStyleMismatches,
+    applyToClasses: applyCaseStyleToClasses,
+    extractFromDocs: extractCaseStyleFromDocs,
+    sampleOf: (style) => (style === 'unpadded' ? '1' : style === 'padded' ? '01' : ''),
+    labelOf: (style) => (style === 'unpadded' ? '單碼（例如 1）' : style === 'padded' ? '補零（例如 01）' : ''),
+  };
+
+  // 新校「第 1 份試跑安全帶」：僅對從未簽辦過、且未手動切過自動傳送開關的新手生效；老用戶不受影響
+  root.GW_FIRST_SIGN_GUARD = (st) => {
+    const s = st || {};
+    if (typeof s.signAutoSend === 'boolean') return false;
+    if (Number(s.gwSignSuccessCount) > 0) return false;
+    if (s.gwStats && Number(s.gwStats.sign) > 0) return false;
+    return true;
+  };
+
   // 套用使用者存的設定；設定不完整就維持預設（資訊組長版的預設本來就能用）
   function apply(cfg) {
     if (cfg && cfg.uiButtons) root.GW_UI_BUTTONS = normUiButtons(cfg.uiButtons);
@@ -154,7 +249,11 @@
     if (cfg && typeof cfg.allowDecisionSend === 'boolean') root.GW_ALLOW_DECISION_SEND = cfg.allowDecisionSend;
     if (cfg) root.GW_REVIEW_TEMPLATES = normReviewTemplates(cfg.reviewTemplates);
     const ok = !!(cfg && Array.isArray(cfg.templates) && cfg.templates.length && Array.isArray(cfg.classes) && cfg.classes.length);
-    if (!ok) return;
+    if (!ok) {
+      // 只收受會公文的老師可以只存會辦意見、不填檔號；原本有填、後來刪光的，也不能繼續用舊檔號
+      if (cfg && Array.isArray(cfg.classes) && !cfg.classes.length) { classes.length = 0; root.GW_CONFIGURED = false; }
+      return;
+    }
     root.GW_PROFILE = { office: cfg.office || '', title: cfg.title || '' };
     templates.splice(0, templates.length, ...cfg.templates.map((t) => normTemplate(t)).filter((t) => t.label && t.text));
     classes.splice(0, classes.length, ...cfg.classes.map((c) => ({

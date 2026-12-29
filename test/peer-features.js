@@ -85,8 +85,33 @@ test('轉寄 Email：過濾操作手冊干擾檔與標示速別', () => {
   assert.ok(draft.subject.startsWith('【最速件】'), draft.subject);
   assert.ok(draft.plainBody.includes('115年度資訊安全研習_簡章.pdf'));
   assert.ok(draft.htmlBody.includes('https://example.edu.tw/apply'));
-  assert.ok(draft.gmailUrl.startsWith('https://mail.google.com/mail/?view=cm&fs=1&su='));
   assert.deepStrictEqual(draft.skipped, ['文書編輯處理操作手冊.pdf']);
+});
+
+test('寫信網址不超過上限，放不下時一步一步減少內容', () => {
+  globalThis.GW_EDITION = { defaults: { configured: true, templates: [], classes: [] } };
+  delete require.cache[require.resolve('../extension/sign-templates.js')];
+  require('../extension/sign-templates.js');
+  const mail = globalThis.GW_MAIL_URL;
+  const short = mail('gmail', { to: 'a@school.example', subject: '測試主旨', body: '內文', copied: true });
+  assert.strictEqual(short.url, `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent('a@school.example')}&su=${encodeURIComponent('測試主旨')}&body=${encodeURIComponent('內文')}`);
+  assert.ok(short.full && !short.note);
+  const many = Array.from({ length: 300 }, (_, i) => `teacher${i}@school.example`).join(', ');
+  for (const [kind, max] of [['gmail', 7000], ['mailto', 1900]]) {
+    for (const len of [0, 100, 170, 700, 760, 900, 1500, 9000]) {
+      for (const to of ['', 'a@school.example', many]) {
+        for (const su of ['測試主旨', '長主旨'.repeat(400)]) {
+          for (const copied of [true, false]) {
+            const r = mail(kind, { to, subject: su, body: '字'.repeat(len), copied });
+            assert.ok(r.url.length <= max, `${kind} ${len} ${r.url.length}`);
+            assert.strictEqual(r.full, r.url.includes('=' + encodeURIComponent('字'.repeat(len))) && !r.note, `${kind} ${len}`);
+            if (!r.full) assert.ok(copied ? /Ctrl\+V/.test(r.note) : /複製內文/.test(r.note), r.note);
+            if (to && !r.full && !r.url.includes('school.example')) assert.ok(/收件人太多/.test(r.note), r.note);
+          }
+        }
+      }
+    }
+  }
 });
 
 test('本機關鍵字推薦範本與按鈕顯示開關', () => {

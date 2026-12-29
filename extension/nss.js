@@ -17,28 +17,29 @@
     '事務組', '文書組', '幹事',
   ];
   const CATEGORIES = DEFAULT_CATEGORIES;
-
-  const CATEGORY_SYNONYMS = {
-    '研習公告': ['研習公告', '研習訊息', '教師研習', '研習資訊', '一般公告', '最新消息'],
-    '研習訊息': ['研習訊息', '研習公告', '教師研習', '研習資訊', '一般公告', '最新消息'],
-    '轉知訊息': ['轉知訊息', '轉知公告', '一般公告', '最新消息'],
-    '最新消息': ['最新消息', '一般公告', '校園公告', '行政公告', '公告訊息'],
-    '一般公告': ['一般公告', '最新消息', '校園公告', '行政公告'],
+  // 各校同一種分類的不同叫法（2026-12-28 新竹市版實測回饋：有的學校叫「整合性公告-研習訊息」）
+  // 只放意思相同的名稱；找不到就請老師自己選，不會改放到別種分類
+  const CATEGORY_ALIASES = {
+    '研習公告': ['研習訊息', '研習資訊', '教師研習'],
+    '研習訊息': ['研習公告', '研習資訊', '教師研習'],
+    '轉知訊息': ['轉知公告', '轉知事項'],
+    '最新消息': ['一般公告', '校園公告', '行政公告'],
   };
 
   const norm = (s) => String(s || '').replace(/\s+/g, '').trim();
   const visibleText = (el) => norm(el && (el.innerText || el.textContent || el.value || (el.getAttribute && el.getAttribute('aria-label')) || ''));
-  const isHonorCategory = (s) => /榮譽榜|榮譽事項/.test(norm(s));
+  const isHonor = (s) => /榮譽榜|榮譽事項/.test(norm(s));
+  const isHonorCategory = isHonor;
 
   function expandCategoryTargets(category) {
     const raw = norm(category);
     if (!raw) return [];
     const out = [raw];
     const tail = raw.includes('-') ? raw.split('-').pop().trim() : raw;
-    const syns = CATEGORY_SYNONYMS[raw] || CATEGORY_SYNONYMS[tail] || [];
+    const syns = CATEGORY_ALIASES[raw] || CATEGORY_ALIASES[tail] || [];
     for (const s of syns) {
       const ns = norm(s);
-      if (ns && !isHonorCategory(ns) && !out.includes(ns)) out.push(ns);
+      if (ns && !isHonor(ns) && !out.includes(ns)) out.push(ns);
     }
     return out;
   }
@@ -61,21 +62,27 @@
     // 第一輪：精準比對（維持既有偏好順序）
     for (const c of candidates || []) {
       const nc = norm(c);
-      if (!nc || isHonorCategory(nc)) continue;
+      if (!nc || isHonor(nc)) continue;
       const i = avail.indexOf(nc);
       if (i >= 0) return list[i];
     }
     // 第二輪：依同義詞與「前綴-分類」尾段對照（仍嚴格跳過榮譽榜／榮譽事項）
     for (const c of candidates || []) {
       const nc = norm(c);
-      if (!nc || isHonorCategory(nc)) continue;
+      if (!nc || isHonor(nc)) continue;
       for (const t of expandCategoryTargets(nc)) {
-        if (isHonorCategory(t)) continue;
-        const i = avail.findIndex((a) => !isHonorCategory(a) && (a === t || a.endsWith('-' + t)));
+        if (isHonor(t)) continue;
+        const i = avail.findIndex((a) => !isHonor(a) && (a === t || a.endsWith('-' + t)));
         if (i >= 0) return list[i];
       }
     }
     return '';
+  }
+
+  // 填好後要告訴老師「實際選到哪一個」：名稱和面板上選的不同時要講清楚
+  function categoryNote(chosen, matched) {
+    const real = typeof matched === 'string' && matched ? matched : chosen;
+    return '分類「' + real + '」' + (norm(real).endsWith(norm(chosen)) ? '' : '（校網沒有「' + chosen + '」，改選相近的，請確認）');
   }
 
   // 下架時間字串（YYYY-MM-DD HH:MM:SS）→ 依欄位現有格式輸出
@@ -306,42 +313,23 @@
     return n;
   }
 
-  function isInMenuContainer(el, trigger) {
-    if (!el) return false;
-    if (trigger && (el === trigger || (trigger.contains && trigger.contains(el)))) return false;
-    if (trigger && trigger.parentElement && trigger.parentElement.contains(el)) return true;
-    let cur = el;
-    for (let i = 0; i < 6 && cur; i++, cur = cur.parentElement) {
-      const role = cur.getAttribute && cur.getAttribute('role');
-      if (role === 'menu' || role === 'listbox' || role === 'menuitem' || role === 'option') return true;
-      if (/dropdown|menu|overlay|popover|select|autocomplete|listbox/i.test(String(cur.className || ''))) return true;
-      const view = cur.ownerDocument && cur.ownerDocument.defaultView;
-      if (view && view.getComputedStyle) {
-        const pos = view.getComputedStyle(cur).position;
-        if (pos === 'fixed' || pos === 'absolute') return true;
-      }
-    }
-    return false;
-  }
-
-  // 找「看得見」的選單項目：opts { loose: 結尾符合（如「訊息公告-最新消息」）, near: 欄位錨點, menuOnly: 僅限下拉／浮層選單內 }
+  // 先用 textContent 粗篩（不用重新排版，頁面很大時也快），有這個字的才細看
+  const mayHave = (el, w) => { const raw = el.textContent; return !raw || norm(raw).includes(w); };
+  // 找「看得見」的選單項目：opts { loose: 結尾符合（如「訊息公告-最新消息」）, near: 欄位錨點, only: 另外的篩選 }
   function findVisibleMenuItem(doc, text, opts) {
     const w = norm(text);
     const loose = !!(opts && opts.loose);
-    const menuOnly = !!(opts && opts.menuOnly);
     const near = (opts && opts.near) || null;
     const nearRect = near && near.getBoundingClientRect ? near.getBoundingClientRect() : null;
     const cands = deepAll(doc, '[role="menuitem"], [role="option"], li, [class*="dropdown"] *, [class*="menu"] *, div, span, button, a, label')
       .filter((el) => {
+        if (!mayHave(el, w)) return false;
         const t = visibleText(el);
         const match = loose ? (t === w || t.endsWith(w)) : t === w;
-        if (!match || !isVisible(el) || inNavOrPanel(el)) return false;
-        if (menuOnly && !isInMenuContainer(el, near)) return false;
-        return true;
+        return match && isVisible(el) && !inNavOrPanel(el) && (!opts || !opts.only || opts.only(el));
       });
     const score = (el) => {
       let n = el.querySelectorAll('*').length * 10 + overlayScore(el);
-      if (isInMenuContainer(el, near)) n -= 120;
       const role = el.getAttribute && el.getAttribute('role');
       if (role === 'menuitem' || role === 'option') n -= 100;
       if (el.tagName === 'LI') n -= 50;
@@ -355,6 +343,32 @@
     };
     cands.sort((a, b) => score(a) - score(b));
     return cands[0] || null;
+  }
+
+  // 祖先整塊透明（收起來的選單常這樣藏）也算看不見
+  function isShown(el) {
+    if (!isVisible(el)) return false;
+    const view = el.ownerDocument && el.ownerDocument.defaultView;
+    for (let p = el.parentElement; p && view && view.getComputedStyle; p = p.parentElement) {
+      if (view.getComputedStyle(p).opacity === '0') return false;
+    }
+    return true;
+  }
+  // 打開選單「之前」先記住畫面上已經有的同名文字（學校首頁常有「最新消息」頁籤、「資訊組」連結），
+  // 之後只認打開後才出現的項目，免得點到背景、甚至離開還沒發布的表單
+  function watchMenu(doc, anchor, words) {
+    const hit = (el) => words.some((w) => mayHave(el, norm(w)) && visibleText(el).endsWith(norm(w)));
+    const old = new Set(deepAll(doc, '[role="menuitem"], [role="option"], li, [class*="dropdown"] *, [class*="menu"] *, div, span, button, a, label')
+      .filter((el) => hit(el) && isShown(el)));
+    const box = anchor && anchor.parentElement;
+    const beside = (el) => !!box && box !== doc.body && box.contains(el) && el !== anchor && !el.contains(anchor) && !anchor.contains(el) &&
+      !!(anchor.compareDocumentPosition(el) & 4); // 就在欄位後面、同一個小區塊裡
+    const short = (el) => visibleText(el).length <= 60; // 選項名稱不會太長，整塊容器不算
+    const find = (word, only) => findVisibleMenuItem(doc, word, { loose: true, near: anchor, only });
+    return {
+      fresh: (word, ok) => find(word, (el) => !old.has(el) && short(el) && isShown(el) && (!ok || ok(el))),
+      beside: (word, ok) => find(word, (el) => beside(el) && short(el) && isShown(el) && (!ok || ok(el))), // 選單本來就開著時的備援
+    };
   }
 
   function visibleMenuTexts(doc) {
@@ -571,9 +585,10 @@
       note(okNow() ? '下拉選取成功' : '下拉選取後值為「' + field.value + '」');
       return okNow();
     }
+    const menu = watchMenu(doc, field, [name]);
     realClick(field);
     await sleep(450);
-    let item = findVisibleMenuItem(doc, name, { loose: true, near: field });
+    let item = menu.fresh(name) || menu.beside(name);
     if (item) {
       note('清單項目 ' + describeEl(item) + '「' + visibleText(item) + '」');
       realClick(item);
@@ -588,7 +603,7 @@
     for (const k of ['keydown', 'keyup']) {
       try { field.dispatchEvent(new KbEv(k, { bubbles: true, key: name.slice(-1) })); } catch (e) { /* ignore */ }
     }
-    item = await waitFor(() => findVisibleMenuItem(doc, name, { loose: true, near: field }), 1800);
+    item = await waitFor(() => menu.fresh(name) || menu.beside(name), 1800);
     if (item) {
       realClick(item);
       await sleep(350);
@@ -698,45 +713,46 @@
     return okNow();
   }
 
-  // 分類：點「分類」下拉 → 等選項顯示 → 完整事件點選 → 驗證同步列出現（支援同義詞，榮譽榜／榮譽事項永不自動勾）
+  // 分類：點「分類」下拉 → 等選項顯示 → 完整事件點選 → 驗證同步列出現（榮譽榜／榮譽事項只有老師自己選才會勾）
+  // 成功時回傳實際選到的名稱，失敗回傳 false
   async function fillCategory(doc, category, diag) {
     const note = (m) => { if (diag) diag.push('分類：' + m); };
     if (!category) return false;
-    const targets = expandCategoryTargets(category);
+    const words = [norm(category), ...(CATEGORY_ALIASES[norm(category)] || [])];
+    // 相近名稱要整段相同（「整合性公告-研習訊息」的最後一段），不能只是剛好字尾一樣
+    const okItem = (w) => (el) => {
+      const t = visibleText(el);
+      if (isHonor(t) && !isHonor(category)) return false;
+      return w === words[0] || t === w || /[-－–—/／:：>›]$/.test(t.slice(0, -w.length));
+    };
     const inDropdown = (el) => !!(el.closest && el.closest('[role="menu"], [role="listbox"], li, ul, [class*="dropdown"], [class*="menu"]'));
-    const rowCountFor = (label) => {
-      const full = norm(label);
-      if (!full) return 0;
-      const tail = full.includes('-') ? full.split('-').pop().trim() : full;
-      const needles = tail && tail !== full ? [full, tail] : [full];
+    const rowCount = () => {
       const trs = deepAll(doc, 'tr').filter((el) => isVisible(el) && !inNavOrPanel(el) &&
-        !inDropdown(el) && needles.some((w) => visibleText(el).includes(w))).length;
+        words.some((w) => visibleText(el).includes(w)) && !inDropdown(el)).length;
       const leaves = deepAll(doc, 'td, div, span').filter((el) =>
-        isVisible(el) && !inNavOrPanel(el) && !inDropdown(el) &&
-        el.querySelectorAll('*').length === 0 && needles.includes(visibleText(el))).length;
+        words.includes(visibleText(el)) && isVisible(el) && !inNavOrPanel(el) &&
+        !inDropdown(el) && el.querySelectorAll('*').length === 0).length;
       return trs * 10 + leaves;
     };
-    const findBestCategoryItem = (trigger) => {
-      for (const t of targets) {
-        const hit = findVisibleMenuItem(doc, t, { loose: true, near: trigger, menuOnly: true });
-        if (hit && !isHonorCategory(visibleText(hit))) return { item: hit, target: t };
-      }
-      return null;
-    };
-    const beforeOrig = rowCountFor(category);
-    note('同步列計數（選前）=' + beforeOrig);
+    const before = rowCount();
+    const rowExists = () => rowCount() > before;
+    let picked = category; // 實際點到的選項名稱
+    note('同步列計數（選前）=' + before);
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (rowCountFor(category) > beforeOrig) { note('同步列已新增（計數=' + rowCountFor(category) + '）'); return true; }
+      if (rowExists()) { note('同步列已新增（計數=' + rowCount() + '）'); return picked; }
       const trigger = findButtonByText(doc, ['分類']) ||
         deepAll(doc, 'button, [role="button"], div, span').find((el) =>
           isVisible(el) && !inNavOrPanel(el) && /^分類/.test(visibleText(el)) && visibleText(el).length <= 6);
       if (!trigger) { note('找不到「分類」按鈕'); return false; }
       if (attempt === 0) note('按鈕 ' + describeEl(trigger));
-      const alreadyOpen = findBestCategoryItem(trigger);
-      if (!alreadyOpen) realClick(trigger);
-      const found = alreadyOpen || await waitFor(() => findBestCategoryItem(trigger), 3000);
-      if (!found || !found.item) {
-        note('第' + (attempt + 1) + '次下拉未見「' + targets.join('／') + '」（可見選單：' + (visibleMenuTexts(doc).join('/') || '無') + '）');
+      const menu = watchMenu(doc, trigger, words);
+      const look = (how) => { for (const w of words) { const el = menu[how](w, okItem(w)); if (el) return el; } return null; };
+      realClick(trigger);
+      let item = await waitFor(() => look('fresh'), 3000);
+      if (item) { await sleep(200); item = look('fresh') || item; } // 選項可能分批出現，同名的優先
+      else item = look('beside');
+      if (!item) {
+        note('第' + (attempt + 1) + '次下拉未見「' + category + '」（可見選單：' + (visibleMenuTexts(doc).join('/') || '無') + '）');
         try {
           trigger.focus && trigger.focus();
           const KbEv = (doc.defaultView && doc.defaultView.KeyboardEvent) || KeyboardEvent;
@@ -745,31 +761,25 @@
             await sleep(300);
           }
         } catch (e) { /* ignore */ }
-        if (rowCountFor(category) > beforeOrig) { note('鍵盤選取成功'); return true; }
+        if (rowExists()) { note('鍵盤選取成功'); return picked; }
       } else {
-        const item = found.item;
-        const matchedLabel = visibleText(item);
-        if (found.target !== norm(category)) {
-          note('以同義詞「' + found.target + '」命中「' + matchedLabel + '」');
-        }
-        const beforeMatched = rowCountFor(matchedLabel);
-        const matchedAdded = () => rowCountFor(matchedLabel) > beforeMatched;
-        note('選項 ' + describeEl(item) + '「' + matchedLabel + '」');
+        picked = String(item.innerText || item.textContent || '').replace(/\s+/g, ' ').trim() || category;
+        note('選項 ' + describeEl(item) + '「' + picked + '」');
         const inner = item.querySelector && item.querySelector('a, button, span, [role="menuitem"], [role="option"]');
         const parent = item.closest && item.closest('li, label, button, [role="menuitem"], [role="option"]');
-        const targetsEl = [inner, item, parent].filter((el, i, arr) => el && arr.indexOf(el) === i);
-        for (const t of targetsEl) {
+        const targets = [inner, item, parent].filter((el, i, arr) => el && arr.indexOf(el) === i);
+        for (const t of targets) {
           note('點擊 ' + describeEl(t));
           realClick(t);
-          if (await waitFor(matchedAdded, 1600)) { note('同步列已新增（計數=' + rowCountFor(matchedLabel) + '）'); return true; }
+          if (await waitFor(rowExists, 1600)) { note('同步列已新增（計數=' + rowCount() + '）'); return picked; }
         }
-        note('點了選項但同步列未出現（計數=' + rowCountFor(matchedLabel) + '）');
+        note('點了選項但同步列未出現（計數=' + rowCount() + '）');
       }
       try { doc.body && doc.body.click(); } catch (e) { /* ignore */ }
       await sleep(300);
-      if (rowCountFor(category) > beforeOrig) return true;
+      if (rowExists()) return picked;
     }
-    return rowCountFor(category) > beforeOrig;
+    return rowExists() ? picked : false;
   }
 
   // 附件：逐列「附件 → 新增檔案 → 注入 file input 或模擬拖放 → 填入並驗證檔案名稱」
@@ -968,9 +978,9 @@
   }
 
   const api = {
-    CATEGORIES, DEFAULT_CATEGORIES, CATEGORY_SYNONYMS, isHonorCategory, expandCategoryTargets,
+    CATEGORIES, DEFAULT_CATEGORIES, CATEGORY_ALIASES, isHonor, isHonorCategory, expandCategoryTargets,
     isNssPath, discoverCategories,
-    guessCategoryCandidates, pickCategory, formatDisableDate,
+    guessCategoryCandidates, pickCategory, categoryNote, formatDisableDate,
     findTitleInput, findPublisherInput, findPublisherField, isTextLikeInput, findInputByLabel, findEditable, isNssFormPage,
     deepAll, describeEl, visibleMenuTexts,
     isVisible, setNativeValue, findButtonByText, findVisibleMenuItem, realClick,

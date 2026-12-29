@@ -587,7 +587,17 @@ async function openSchoolCreate(msg) {
 async function openOptions(fix) {
   if (fix && ['unit', 'parent', 'cls'].includes(fix.field)) {
     const s = (v) => String(v || '').slice(0, 200);
-    await chrome.storage.local.set({ gwFix: { field: fix.field, tpl: s(fix.tpl), unit: s(fix.unit), msg: s(fix.msg), ts: Date.now() } }).catch(() => {});
+    const num = (v) => (/^\d{1,6}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+    const payload = { field: fix.field, tpl: s(fix.tpl), unit: s(fix.unit), msg: s(fix.msg), ts: Date.now() };
+    if (fix.field === 'cls') {
+      const fileClass = num(fix.fileClass);
+      const caseNo = num(fix.caseNo);
+      const altCaseNo = num(fix.altCaseNo);
+      if (fileClass) payload.fileClass = fileClass;
+      if (caseNo) payload.caseNo = caseNo;
+      if (altCaseNo) payload.altCaseNo = altCaseNo;
+    }
+    await chrome.storage.local.set({ gwFix: payload }).catch(() => {});
   }
   await chrome.runtime.openOptionsPage();
   return { ok: true };

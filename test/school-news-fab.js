@@ -111,5 +111,35 @@ async function test(name, fn) {
     assert.strictEqual(r.data.createUrl, undefined);
   });
 
+  const add = (d, p) => `<a href="${create(d, p)}">新增公告</a>`;
+  const NAMES = menu(2, '教務處') + menu(3, '學務處');
+  const office = { gwConfig: { office: '學務處' } };
+
+  await test('已登入時逛別的處室，看得到「新增公告」也不默默記成老師的處室', async () => {
+    const other = await open('?department_id=2&page_id=2&type=news', NAMES + add(2, 2), { ...pending(), ...office });
+    assert.ok(other.go && other.fab, '有權限就照樣給按鈕');
+    assert.strictEqual(other.data.createUrl, undefined, '不可以記成教務處');
+    const own = await open('?department_id=3&page_id=13&type=news', NAMES + add(3, 13), office);
+    assert.strictEqual(own.data.createUrl, create(3, 13), '自己的處室要記住');
+  });
+
+  await test('全部公告頁有好幾個處室的「新增公告」連結時，用老師設定的處室；對不上就不猜', async () => {
+    const own = await open('?op=all_news', NAMES + add(2, 2) + add(3, 13), office);
+    assert.strictEqual(own.data.createUrl, create(3, 13));
+    for (const o of ['總務處', '']) {
+      const r = await open('?op=all_news', add(2, 2) + add(3, 13), { ...pending(), gwConfig: { office: o } });
+      assert.deepStrictEqual([o, r.go, r.fab, r.data.createUrl], [o, false, false, undefined]);
+    }
+  });
+
+  await test('選單沒寫處室名稱時，用處室頁標題認出自己的處室', async () => {
+    const titled = (name) => `<title>示範國小 - ${name}</title>`;
+    const own = await open('?department_id=3', titled('學務處') + add(3, 13), office);
+    assert.strictEqual(own.data.createUrl, create(3, 13));
+    const other = await open('?department_id=2', titled('教務處') + add(2, 2), office);
+    assert.strictEqual(other.fab, true);
+    assert.strictEqual(other.data.createUrl, undefined);
+  });
+
   process.exit(bad ? 1 : 0);
 })();

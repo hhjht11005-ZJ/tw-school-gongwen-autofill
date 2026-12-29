@@ -26,7 +26,7 @@ async function run(when) {
   return { err, ...log };
 }
 
-async function run306Guard() {
+async function run306Guard(job = { fileClass: '119', caseNo: '01' }) {
   const dom = new JSDOM('<body><div class="RadMenu" id="menu"></div><div class="contentFormat">檔號</div></body>', { runScripts: 'outside-only' });
   const w = dom.window;
   w.Element.prototype.getClientRects = function () { return [{ width: 1, height: 1 }]; };
@@ -45,8 +45,108 @@ async function run306Guard() {
   w.eval(fs.readFileSync(target, 'utf8'));
   let err = null;
   let fix = null;
-  try { await w.__gwSendSign({ fileClass: '119', caseNo: '01' }); } catch (e) { err = e.message; fix = e.gwFix; }
+  try { await w.__gwSendSign(job); } catch (e) { err = e.message; fix = e.gwFix; }
   return { err, fix, ...log };
+}
+
+// 2026-12-28 DevTools 實機驗證回歸測試：
+// 畫面上已經有「傳送」按鈕時，若 api/DocService/saveDoc 還在請求中或回報 rejected（例如 306 晚一點才跳窗），
+// 絕不可提早誤判存檔成功而搶按「傳送」造成雙重存檔競態！
+async function runSaveRaceGuard() {
+  const dom = new JSDOM('<body><div class="RadMenu" id="menu"></div><div id="ctl00_MainContent_RadToolBar_Editor"></div></body>', { runScripts: 'outside-only' });
+  const w = dom.window;
+  w.Element.prototype.getClientRects = function () { return [{ width: 1, height: 1 }]; };
+  const log = { saveDocCalls: 0, sendClicks: 0, menuSaveClicks: 0, toolbarSaveClicks: 0 };
+  // 模擬畫面上已經有「傳送」與「儲存」選單（代表已存過草稿的便簽）
+  const menuItem = (text) => ({
+    get_visible: () => true,
+    get_enabled: () => true,
+    click: () => {
+      if (text === '儲存') log.menuSaveClicks++;
+      if (text === '傳送') log.sendClicks++;
+    },
+  });
+  w.$find = (id) => {
+    if (id === 'ctl00_MainContent_RadToolBar_Editor') {
+      return {
+        get_items: () => ({
+          get_count: () => 1,
+          getItem: () => ({
+            get_value: () => 'Doc_Save',
+            get_visible: () => true,
+            get_enabled: () => true,
+            click: () => { log.toolbarSaveClicks++; },
+          }),
+        }),
+      };
+    }
+    return { findItemByText: (t) => (t === '傳送' || t === '儲存' ? menuItem(t) : null) };
+  };
+  // 模擬 jQuery.Deferred + docFileManage.saveDoc(1, d) 耗時 500ms 後 reject 並彈出 306
+  w.jQuery = {
+    Deferred: (fn) => {
+      let okCb = null;
+      let failCb = null;
+      const d = {
+        resolve: () => okCb && okCb(),
+        reject: () => failCb && failCb(),
+        then: (a, b) => { okCb = a; failCb = b; },
+      };
+      fn(d);
+      return d;
+    },
+    when: (d) => d,
+  };
+  w.docFileManage = {
+    Edit_Mode: 'Edit',
+    Open_Mode: 'DOC_Edit',
+    saveDoc: (mode, def) => {
+      log.saveDocCalls++;
+      setTimeout(() => {
+        const box = w.document.createElement('div');
+        box.className = 'rwDialog';
+        box.innerHTML = '<div class="rwTitle">系統訊息</div><div class="rwContent"><div class="msg">儲存失敗!<br>分類號未立案!<br>狀態碼：306</div></div>';
+        w.document.body.appendChild(box);
+        if (def && def.reject) def.reject();
+      }, 500);
+    },
+  };
+  w.eval(fs.readFileSync(target, 'utf8'));
+  let err = '';
+  try { await w.__gwSendSign({ fileClass: '129', caseNo: '01' }); } catch (e) { err = e.message; }
+
+  // 另測：沒有 docFileManage.saveDoc 時，優先點藍色工具列磁片鈕（Doc_Save）而不是上排文字選單
+  delete w.docFileManage;
+  const dom2 = new JSDOM('<body><div class="RadMenu" id="menu"></div><div id="ctl00_MainContent_RadToolBar_Editor"></div></body>', { runScripts: 'outside-only' });
+  const w2 = dom2.window;
+  w2.Element.prototype.getClientRects = function () { return [{ width: 1, height: 1 }]; };
+  let tbClicked = 0;
+  let mnClicked = 0;
+  w2.$find = (id) => {
+    if (id === 'ctl00_MainContent_RadToolBar_Editor') {
+      return {
+        get_items: () => ({
+          get_count: () => 1,
+          getItem: () => ({
+            get_value: () => 'Doc_Save',
+            get_visible: () => true,
+            get_enabled: () => true,
+            click: () => {
+              tbClicked++;
+              const box = w2.document.createElement('div');
+              box.className = 'rwDialog';
+              box.innerHTML = '<div class="rwTitle">系統訊息</div><div class="rwContent"><div class="msg">儲存失敗!<br>分類號未立案!<br>狀態碼：306</div></div>';
+              w2.document.body.appendChild(box);
+            },
+          }),
+        }),
+      };
+    }
+    return { findItemByText: (t) => (t === '儲存' ? { get_visible: () => true, get_enabled: () => true, click: () => { mnClicked++; } } : null) };
+  };
+  w2.eval(fs.readFileSync(target, 'utf8'));
+  try { await w2.__gwSendSign({ fileClass: '129', caseNo: '01' }); } catch (e) { /* expected 306 */ }
+  return { err, ...log, tbClicked, mnClicked };
 }
 
 function runPreflightGuard() {
@@ -110,6 +210,27 @@ function runDecisionGateGuard() {
     coReviewBlocks: /會辦意見/.test(chk('決行', '', { allowDecisionSend: true, level: '第二層決行', reviewKind: 'co' }, '第二層決行')),
     sendDocBlocks: /誤發文/.test(chk('決行並發文', '', { allowDecisionSend: true, level: '第二層決行' }, '第二層決行')),
     returnBlocks: /退回/.test(chk('退回承辦人', '王小明', { allowDecisionSend: true, level: '第二層決行' }, '第二層決行')),
+  };
+}
+
+// 會辦沿用承辦人的檔號與決行層級時：範本寫的層級不算數，要以便簽上看得到的為準（2026-12-28）
+function runKeptLevelGuard() {
+  const level = (html) => {
+    const dom = new JSDOM(`<body>${html}<select id="decisionSelector"><option>第二層決行</option></select></body>`, { runScripts: 'outside-only' });
+    dom.window.eval(fs.readFileSync(target, 'utf8'));
+    return [dom.window.__gwPaperLevel(), dom.window.__gwCheckSendSign];
+  };
+  const job = { allowDecisionSend: true, level: '第二層決行', reviewKind: 'check', fileNoKept: true };
+  const [l2, chk] = level('<div id="決行層級">第二層決行</div>');
+  const [l1] = level('<div id="決行層級">第一層決行</div>');
+  const [none] = level('');
+  const [mixed] = level('<div id="決行層級">第二層決行</div><div id="決行層級">第一層決行</div>');
+  return {
+    l2Allows: l2 === '第二層決行' && chk('決行', '', job, l2) === '',
+    l1Blocks: /不是「第二層決行」/.test(chk('決行', '', job, l1)),
+    noneBlocks: none === '' && /看不出便簽上原本的決行層級/.test(chk('決行', '', job, none)),
+    mixedBlocks: mixed === '' && !!chk('決行', '', job, mixed),
+    normalSend: chk('陳核', '虛構主任', job, '') === '',
   };
 }
 
@@ -238,8 +359,20 @@ async function runArchiveWaitForSigning() {
   }
   const r306 = await run306Guard();
   const ok306 = r306.saveClicks === 1 && r306.fileNoClicks === 0 && r306.closed === 0
-    && r306.fix && r306.fix.field === 'cls' && /可能是 1/.test(r306.err || '') && /已安全暫停/.test(r306.err || '');
-  results.push(`${ok306 ? '通過' : '失敗'}：遇 306 分類號未立案立即安全煞車、絕不連撞第 2 次存檔，並提示建議案次號${ok306 ? '' : '\n      ' + JSON.stringify(r306)}`);
+    && r306.fix && r306.fix.field === 'cls' && r306.fix.fileClass === '119' && r306.fix.caseNo === '01' && r306.fix.altCaseNo === '1'
+    && /可能是 1/.test(r306.err || '') && /已安全暫停/.test(r306.err || '');
+  results.push(`${ok306 ? '通過' : '失敗'}：遇 306 分類號未立案立即安全煞車、絕不連撞第 2 次存檔，並附結構化建議案次號${ok306 ? '' : '\n      ' + JSON.stringify(r306)}`);
+
+  const k306 = await run306Guard({ fileClass: '119', caseNo: '01', fileNoKept: true });
+  const okK306 = k306.saveClicks === 1 && k306.fileNoClicks === 0 && !k306.fix && /便簽上原本的檔號/.test(k306.err || '') && !/119|我的設定/.test(k306.err || '');
+  results.push(`${okK306 ? '通過' : '失敗'}：沿用承辦人檔號時遇 306 → 一樣立刻停下，但不會叫老師改自己的設定${okK306 ? '' : '\n      ' + JSON.stringify(k306)}`);
+  const kl = runKeptLevelGuard();
+  const okKl = Object.values(kl).every(Boolean);
+  results.push(`${okKl ? '通過' : '失敗'}：沿用承辦人決行層級時，自動決行只認便簽上的層級，看不出來或不只一種就停下${okKl ? '' : '\n      ' + JSON.stringify(kl)}`);
+
+  const sr = await runSaveRaceGuard();
+  const okSr = sr.saveDocCalls === 1 && sr.sendClicks === 0 && sr.menuSaveClicks === 0 && /306/.test(sr.err || '') && sr.tbClicked === 1 && sr.mnClicked === 0;
+  results.push(`${okSr ? '通過' : '失敗'}：存檔精準等待 saveDoc 完成防競態（失敗時就算已有傳送鈕也絕不搶按），無 API 時優先點工具列磁片鈕 Doc_Save${okSr ? '' : '\n      ' + JSON.stringify(sr)}`);
 
   const pf = runPreflightGuard();
   const okPf = /404/.test(pf.err404) && /文稿總管/.test(pf.err404) && /Token 失效/.test(pf.errTok) && /重新打開/.test(pf.errTok);
