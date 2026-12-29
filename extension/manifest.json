@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "公文自動填入小幫手（新竹市公文系統）",
   "short_name": "公文自動填入",
-  "version": "1.9.97",
+  "version": "2.0.0",
   "description": "新竹市公文系統小幫手：純本機一鍵簽辦、紅綠燈快篩與紅旗鎖定、批次歸檔，並協助無障礙校網公告與轉寄整理；不碰自然人憑證 PIN 碼、不接外部 AI。",
   "permissions": [
     "storage",

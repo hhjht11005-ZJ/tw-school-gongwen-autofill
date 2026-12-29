@@ -168,7 +168,7 @@ async function main() {
         },
         onChanged: { addListener() {} },
       },
-      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '2.0.0' }) },
     };
     W1.eval(readExt('edition.js'));
     W1.eval(readExt('hccg-config.js'));
@@ -325,7 +325,7 @@ async function main() {
           },
           onChanged: { addListener() {} },
         },
-        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
+        runtime: { sendMessage() {}, getManifest: () => ({ version: '2.0.0' }) },
       };
       W.eval(readExt('edition.js'));
       W.eval(readExt('hccg-config.js'));
@@ -447,7 +447,7 @@ async function main() {
           },
           onChanged: { addListener() {} },
         },
-        runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
+        runtime: { sendMessage() {}, getManifest: () => ({ version: '2.0.0' }) },
       };
       W.eval(readExt('edition.js'));
       W.eval(readExt('hccg-config.js'));
@@ -640,7 +640,7 @@ async function main() {
         },
         onChanged: { addListener() {} },
       },
-      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '2.0.0' }) },
     };
     W.eval(readExt('edition.js'));
     W.eval(readExt('hccg-config.js'));
@@ -704,7 +704,7 @@ async function main() {
         },
         onChanged: { addListener() {} },
       },
-      runtime: { sendMessage() {}, getManifest: () => ({ version: '1.9.97' }) },
+      runtime: { sendMessage() {}, getManifest: () => ({ version: '2.0.0' }) },
     };
     W.eval(readExt('edition.js'));
     W.eval(readExt('hccg-config.js'));

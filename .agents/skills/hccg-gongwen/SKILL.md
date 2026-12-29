@@ -19,7 +19,7 @@ description: >-
 - **School website (NSS / New SiteServer)**: `https://*.hc.edu.tw/nss/*`
   - Uses shared `extension/nss.js` + `extension/panel.js` + `extension/bridge-main.js`
   - Always recommend department announcement pages (e.g. `/nss/s/main/p/staff1`), not the homepage (`/nss/s/main/p/index`).
-- **Upstream sync**: Merged up to `cagoooo/tw-school-gongwen-autofill` `v1.9.97` (keeps `isEdmsSender` matching both `tycg` and `hccg`, `v1.9.91` wait-for-save before send / case-style detection / blank editor guard, and `v1.9.94` NSS `watchMenu` background-element guard for both category & publisher + `CATEGORY_ALIASES` + `categoryNote`).
+- **Upstream sync**: Merged up to `cagoooo/tw-school-gongwen-autofill` `v2.0.0` (keeps `isEdmsSender` matching both `tycg` and `hccg`, `v1.9.91` wait-for-save before send / case-style detection / blank editor guard, `v1.9.94` NSS `watchMenu` background-element guard for both category & publisher + `CATEGORY_ALIASES` + `categoryNote`, `v1.9.98` stop when L2/L3 decision defaults to sending to principal + `T13`, `v1.9.99` co-unit title warning & empty-target save block, and `v2.0.0` PDF wrapped code/date & seam-stamp digit fixes).
 
 ## Repository & County Isolation Rules
 
